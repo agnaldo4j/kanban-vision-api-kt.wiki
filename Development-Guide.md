@@ -104,6 +104,11 @@ The project keeps compatibility contracts (`ColumnRepository`, `columnId`) while
 `BoardRepository.findById()` returns board without loaded step cards.
 Use cases must fetch steps/cards and hydrate before aggregate operations that rely on list state.
 
+### Simulation context consistency
+
+`RunDayUseCase` validates `SimulationState.context` against `Scenario` (`organizationId`/`boardId`) and assignment integrity (`workerAssignments` must reference known workers/steps in context).  
+If state JSON is manually changed or corrupted, `run day` returns validation error.
+
 ### JWT dev endpoint missing
 
 `POST /auth/token` is available only with `JWT_DEV_MODE=true`.

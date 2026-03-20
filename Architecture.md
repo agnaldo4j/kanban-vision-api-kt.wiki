@@ -59,7 +59,7 @@ flowchart LR
     uc["Use Cases\nCreate/Get/RunDay/..."]
     ports["Ports\nBoardRepository, CardRepository,\nStepRepository, ScenarioRepository,..."]
     sim["SimulationEnginePort\n(DefaultSimulationEngine)"]
-    domain["Domain\nScenario, SimulationState, Card, Step, ..."]
+    domain["Domain\nScenario, SimulationState, SimulationContext,\nCard, Step, Worker, ..."]
     adapters["JDBC Adapters\nJdbc*Repository"]
 
     routes --> uc
@@ -168,6 +168,15 @@ classDiagram
       +SimulationDay currentDay
       +List~Card~ cards
       +PolicySet policySet
+      +SimulationContext? context
+    }
+
+    class SimulationContext {
+      +String organizationId
+      +String boardId
+      +List~Step~ steps
+      +List~Tribe~ tribes
+      +Map~String,String~ workerAssignments
     }
 
     class DailySnapshot {
@@ -185,6 +194,9 @@ classDiagram
     Step "1" o-- "*" Card
     Scenario --> SimulationState
     SimulationState --> Card
+    SimulationState --> SimulationContext
+    SimulationContext --> Step
+    SimulationContext --> Tribe
     Scenario --> DailySnapshot
 ```
 
@@ -260,7 +272,7 @@ sequenceDiagram
     Routes->>UC: execute(CreateScenarioCommand)
     UC->>OrgRepo: findById(organizationId)
     OrgRepo-->>UC: Organization
-    UC->>UC: Scenario.create + SimulationState.initial
+    UC->>UC: Scenario.create + SimulationState.initial(scenario, config, organization.tribes)
     UC->>ScRepo: save(scenario)
     UC->>ScRepo: saveState(scenarioId, initialState)
     ScRepo-->>UC: OK
@@ -283,9 +295,12 @@ sequenceDiagram
     Routes->>UC: execute(RunDayCommand)
     UC->>ScRepo: findById(id)
     UC->>ScRepo: findState(id)
+    UC->>UC: validate state.context organizationId/boardId/assignments
     UC->>SnapRepo: findByDay(id, currentDay)
     SnapRepo-->>UC: null (not executed yet)
     UC->>Engine: runDay(id, state, decisions, seed)
+    Engine->>Engine: apply decisions + auto-advance
+    Engine->>Engine: execute assigned workers on step cards
     Engine-->>UC: SimulationResult(newState, snapshot)
     UC->>ScRepo: saveState(id, newState)
     UC->>SnapRepo: save(snapshot)
@@ -340,4 +355,6 @@ sequenceDiagram
 - Domain remains the single source of business invariants.
 - `Step` is the flow stage model; legacy `Column` naming remains only where compatibility contracts still require it.
 - `Organization` replaced legacy `Tenant` semantics.
+- `SimulationState` now carries `SimulationContext`, binding the simulation to `organizationId`, `boardId`, `steps`, team structure (`tribes/squads/workers`) and worker-step assignments.
+- Worker execution is integrated in the simulation engine through `Step.executeCard`, consuming card effort by required ability and daily worker capacities.
 - Persistence serializers keep transitional decode compatibility (`items` and `workItemId`) for old JSON payloads.
