@@ -9,11 +9,11 @@
 | Page | Description |
 |---|---|
 | [Architecture](Architecture) | Hexagonal arch, C4, class diagrams (modules/domain) and sequence diagrams |
-| [Development Guide](Development-Guide) | Local setup, Gradle, Java 21, testing, quality gates |
-| [API Reference](API-Reference) | Endpoints, JWT authentication, OpenAPI/Swagger |
-| [Observability](Observability) | Prometheus metrics, Grafana dashboards, OTel Agent, structured logs |
-| [Operations](Operations) | Docker, Kubernetes, CI/CD, environment variables |
-| [Quality Analysis](Quality-Analysis) | 18-skill scorecard, gap roadmap, improvement plan |
+| [Development Guide](Development-Guide) | Prerequisites, local setup, build/test commands, quality gates and troubleshooting |
+| [API Reference](API-Reference) | Base paths, authentication, current endpoints and error contract |
+| [Observability](Observability) | Metrics, Prometheus alerts, Grafana provisioning, Tempo/OTel and request-id logs |
+| [Operations](Operations) | Docker/Compose, Kubernetes manifests, CI/CD workflow and environment variables |
+| [Quality Analysis](Quality-Analysis) | Current scorecard, strengths, improvement points and evolution snapshot |
 
 ---
 
