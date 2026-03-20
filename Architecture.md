@@ -12,7 +12,7 @@ The project follows **Clean Architecture / Hexagonal Architecture** with four ma
 Compatibility note:
 
 - The API and persistence are moving from legacy naming (`Column`) to domain naming (`Step`).
-- Current contracts keep `ColumnRepository` for backward compatibility while `StepRepository` is already available and preferred for new use cases.
+- Current contracts still expose `columnId` and `ColumnRepository` for compatibility while `Step` and `StepRepository` are preferred in new domain-facing flows.
 
 ---
 
@@ -129,7 +129,7 @@ classDiagram
       +canAssign(Worker) Boolean
       +assignWorker(Worker, Map~Worker,String~) Map~Worker,String~
       +assignWorkerByWorkerId(Worker, Map~String,String~) Map~String,String~
-      +executeCard(Worker, SimulatorCard, Map~AbilityName,Int~) ExecutionResult
+      +executeCard(Worker, Card, Map~AbilityName,Int~) ExecutionResult
     }
 
     class Card {
@@ -141,20 +141,19 @@ classDiagram
       +ServiceClass serviceClass
       +CardState state
       +Int agingDays
-      +moveTo(String, Int) Card
-      +advance() Card
-      +block() Card
-      +incrementAge() Card
-    }
-
-    class SimulatorCard {
-      +String id
-      +String title
       +Int analysisEffort
       +Int developmentEffort
       +Int testEffort
       +Int deployEffort
-      +consumeEffort(AbilityName, Int) SimulatorCard
+      +Int remainingAnalysisEffort
+      +Int remainingDevelopmentEffort
+      +Int remainingTestEffort
+      +Int remainingDeployEffort
+      +moveTo(String, Int) Card
+      +advance() Card
+      +block() Card
+      +incrementAge() Card
+      +consumeEffort(AbilityName, Int) Card
       +remainingEffortFor(AbilityName) Int
     }
 
@@ -339,6 +338,6 @@ sequenceDiagram
 ## Design Notes
 
 - Domain remains the single source of business invariants.
-- `Step` is the target naming for flow stage; `ColumnRepository` remains temporarily for compatibility.
+- `Step` is the flow stage model; legacy `Column` naming remains only where compatibility contracts still require it.
 - `Organization` replaced legacy `Tenant` semantics.
 - Persistence serializers keep transitional decode compatibility (`items` and `workItemId`) for old JSON payloads.
