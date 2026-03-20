@@ -2,115 +2,106 @@
 
 ## Stack
 
-| Component | Version | Purpose |
-|---|---|---|
-| Micrometer | latest | Metrics collection |
-| Prometheus | 2.54 | Metrics scraping + storage |
-| Grafana | 11.3 | Dashboards + alerting |
-| Logback | latest | Log output |
-| logstash-logback-encoder | latest | JSON log format |
-| OTel Java Agent | latest | Distributed tracing |
+| Component | Source |
+|---|---|
+| Micrometer + Ktor Micrometer plugin | `http_api/plugins/Metrics.kt` |
+| Prometheus | `observability/prometheus.yml` |
+| Grafana | `observability/grafana/*` |
+| Tempo (traces) | `observability/tempo.yml` |
+| Logback JSON/Text | `http_api/src/main/resources/logback.xml` |
 
 ---
 
 ## Metrics
 
-Metrics are exposed at `GET /metrics` (Prometheus format).
+Metrics endpoint:
 
-### Key metrics
+- `GET /metrics` (Prometheus format)
 
-| Metric | Type | Description |
-|---|---|---|
-| `kanban_simulation_days_executed_total` | Counter | Total simulation days run |
-| `kanban_boards_created_total` | Counter | Boards created |
-| `ktor_http_server_requests_seconds` | Histogram | HTTP request latency (Ktor built-in) |
-| `jvm_memory_used_bytes` | Gauge | JVM heap usage |
-| `hikaricp_connections_active` | Gauge | Active DB connections |
+Domain metric:
 
-> **Prometheus naming**: Micrometer converts `kanban.simulation.days.executed` → `kanban_simulation_days_executed_total` automatically.
+- `kanban_simulation_days_executed_total`
+
+Also available:
+
+- Ktor HTTP metrics (`ktor_http_server_requests_seconds_*`)
+- JVM metrics (`jvm_*`)
+- HikariCP metrics (`hikaricp_*`)
 
 ---
 
 ## Prometheus
 
-Scrape config (already set up in `docker/prometheus/prometheus.yml`):
+Config file:
 
-```yaml
-scrape_configs:
-  - job_name: kanban-vision-api
-    static_configs:
-      - targets: ['api:8080']
-    metrics_path: /metrics
-    scrape_interval: 15s
-```
+- `observability/prometheus.yml`
 
-Access: `http://localhost:9090`
+Alert rules:
+
+- `observability/prometheus-alerts.yml`
+
+Configured alerts:
+
+| Alert | Meaning |
+|---|---|
+| `HighHttpErrorRate` | HTTP 5xx rate > 5% |
+| `HighHttpLatencyP95` | p95 latency > 2s |
+| `HikariPoolExhaustion` | connection pool > 90% usage |
+| `ServiceDown` | API target unavailable |
+
+Access:
+
+- http://localhost:9090
 
 ---
 
 ## Grafana
 
-Access: `http://localhost:3000`
+Access:
 
-Credentials: `GRAFANA_ADMIN_USER` (default: `admin`) / `GRAFANA_ADMIN_PASSWORD` (required)
+- http://localhost:3000
 
-### Provisioned dashboards
+Provisioning paths:
 
-Located in `docker/grafana/dashboards/`:
+- Datasources: `observability/grafana/provisioning/datasources/*.yml`
+- Dashboards provider: `observability/grafana/provisioning/dashboards/dashboard.yml`
+- Dashboard JSON: `observability/grafana/dashboards/kanban-vision-api.json`
 
-| Dashboard | Content |
-|---|---|
-| Kanban Vision API | HTTP golden signals: request rate, error rate, latency (p50/p95/p99) |
-| JVM Overview | Heap, GC, thread pools, HikariCP connections |
+Provisioned datasources:
 
-Prometheus datasource is auto-provisioned via `docker/grafana/provisioning/`.
+- Prometheus (`uid: prometheus`)
+- Tempo (`uid: tempo`)
 
 ---
 
-## Alerts
+## Tracing (Tempo + OTel)
 
-Prometheus alert rules in `docker/prometheus/rules/`:
+Tempo config:
 
-| Alert | Condition | Severity |
-|---|---|---|
-| `HighErrorRate` | HTTP 5xx rate > 5% for 5m | critical |
-| `HighLatency` | p95 latency > 2s for 10m | warning |
-| `DatabaseConnectionPoolExhausted` | HikariCP active = max for 5m | critical |
+- `observability/tempo.yml`
+
+Local compose exports OTLP traces to Tempo with:
+
+- `OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317`
+- `OTEL_TRACES_EXPORTER=otlp`
+
+Docker image includes OpenTelemetry Java Agent and starts with:
+
+```text
+-javaagent:/app/opentelemetry-javaagent.jar
+```
 
 ---
 
 ## Structured Logs
 
-Logs are JSON-formatted when `LOG_FORMAT=json` (set automatically in Docker).
+Log format is controlled by `LOG_FORMAT`:
 
-```json
-{
-  "timestamp": "2025-01-15T10:30:00.000Z",
-  "level": "INFO",
-  "logger": "com.kanbanvision.http_api.routes.BoardRoutes",
-  "message": "Board created",
-  "traceId": "abc123",
-  "tenantId": "tenant-456",
-  "boardId": "board-789"
-}
-```
+- `json` -> Logstash JSON encoder
+- any other value -> plain text pattern
 
-MDC keys propagated automatically: `traceId`, `tenantId`, `requestId`.
+Current MDC key propagated by API:
 
----
+- `requestId`
 
-## OTel Agent
-
-The OpenTelemetry Java Agent is attached via the Docker image entrypoint:
-
-```dockerfile
-ENTRYPOINT ["java", "-javaagent:/app/opentelemetry-javaagent.jar", "-jar", "/app/app.jar"]
-```
-
-Configure via environment variables:
-
-```bash
-OTEL_SERVICE_NAME=kanban-vision-api
-OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
-OTEL_TRACES_EXPORTER=otlp
-```
+The API returns `X-Request-ID` in responses and reuses incoming value when provided.

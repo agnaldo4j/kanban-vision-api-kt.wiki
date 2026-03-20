@@ -1,34 +1,45 @@
 # API Reference
 
-Full interactive documentation: **http://localhost:8080/swagger** (when running locally)
+Interactive docs: **http://localhost:8080/swagger**
 
-OpenAPI spec: `http://localhost:8080/openapi`
+OpenAPI JSON: **http://localhost:8080/api.json**
 
 ---
 
-## Authentication
+## Base Paths
 
-All endpoints (except `/health/*` and dev-only `/auth/token`) require a **JWT Bearer token**.
+- Public health endpoints: `/health/*`
+- Dev auth endpoint (only with `JWT_DEV_MODE=true`): `/auth/token`
+- Protected API endpoints: `/api/v1/*`
+
+All `/api/v1/*` routes require JWT Bearer token.
 
 ```
 Authorization: Bearer <token>
 ```
 
-### Obtaining a token (dev mode only)
+---
 
-```bash
-# Only available when JWT_DEV_MODE=true
-curl -X POST http://localhost:8080/auth/token \
-  -H "Content-Type: application/json" \
-  -d '{"tenantId": "tenant-123"}'
+## Authentication
+
+### Issue dev token (dev mode only)
+
+`POST /auth/token`
+
+Request:
+```json
+{
+  "subject": "dev-user",
+  "organizationId": "org-123"
+}
 ```
 
 Response:
 ```json
-{ "token": "eyJ..." }
+{
+  "token": "eyJ..."
+}
 ```
-
-> **Never** set `JWT_DEV_MODE=true` in production.
 
 ---
 
@@ -38,60 +49,115 @@ Response:
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `GET` | `/health/live` | No | Liveness probe — returns 200 if JVM is alive |
-| `GET` | `/health/ready` | No | Readiness probe — returns 200 if DB is reachable |
+| `GET` | `/health` | No | Compatibility health endpoint |
+| `GET` | `/health/live` | No | Liveness probe |
+| `GET` | `/health/ready` | No | Readiness probe (checks DB) |
 
 ### Boards
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/boards` | Yes | Create a board |
-| `GET` | `/boards/{id}` | Yes | Get board by ID |
-| `GET` | `/boards` | Yes | List all boards (tenant-scoped) |
+| `POST` | `/api/v1/boards` | Yes | Create board |
+| `GET` | `/api/v1/boards/{id}` | Yes | Get board by id |
 
-**Create board** `POST /boards`
+Request `POST /api/v1/boards`:
 ```json
-{ "name": "My Board", "tenantId": "tenant-123" }
+{
+  "name": "My Board"
+}
 ```
 
-### Columns
+### Columns (compatibility)
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/boards/{boardId}/columns` | Yes | Add column to board |
-| `GET` | `/boards/{boardId}/columns` | Yes | List columns |
+| `POST` | `/api/v1/columns` | Yes | Create column (compatibility route) |
+| `GET` | `/api/v1/columns/{id}` | Yes | Get column by id |
+| `GET` | `/api/v1/boards/{boardId}/columns` | Yes | List board columns |
 
-**Add column** `POST /boards/{boardId}/columns`
+Request `POST /api/v1/columns`:
 ```json
-{ "name": "In Progress" }
+{
+  "boardId": "board-uuid",
+  "name": "Development",
+  "requiredAbility": "DEVELOPER"
+}
+```
+
+### Steps (preferred)
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/v1/steps` | Yes | Create step |
+| `GET` | `/api/v1/steps/{id}` | Yes | Get step by id |
+| `GET` | `/api/v1/boards/{boardId}/steps` | Yes | List board steps |
+
+Request `POST /api/v1/steps`:
+```json
+{
+  "boardId": "board-uuid",
+  "name": "Test",
+  "requiredAbility": "TESTER"
+}
 ```
 
 ### Cards
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/boards/{boardId}/columns/{columnId}/cards` | Yes | Add card to column |
+| `POST` | `/api/v1/cards` | Yes | Create card |
+| `GET` | `/api/v1/cards/{id}` | Yes | Get card by id |
+| `PATCH` | `/api/v1/cards/{id}/move` | Yes | Move card |
 
-**Add card** `POST /boards/{boardId}/columns/{columnId}/cards`
+Request `POST /api/v1/cards`:
 ```json
-{ "title": "Fix login bug", "description": "Optional description" }
+{
+  "columnId": "step-or-column-uuid",
+  "title": "Fix login bug",
+  "description": "Optional"
+}
 ```
 
-### Scenarios (Simulation)
+Request `PATCH /api/v1/cards/{id}/move`:
+```json
+{
+  "columnId": "target-step-or-column-uuid",
+  "position": 1
+}
+```
+
+### Scenarios
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/scenarios` | Yes | Create simulation scenario |
-| `GET` | `/scenarios/{id}` | Yes | Get scenario details |
-| `POST` | `/scenarios/{id}/run-day` | Yes | Advance simulation by one day |
-| `GET` | `/scenarios/{id}/state` | Yes | Get current simulation state |
+| `POST` | `/api/v1/scenarios` | Yes | Create scenario |
+| `GET` | `/api/v1/scenarios/{scenarioId}` | Yes | Get scenario |
+| `POST` | `/api/v1/scenarios/{scenarioId}/run` | Yes | Run one simulation day |
+| `GET` | `/api/v1/scenarios/{scenarioId}/days/{day}/snapshot` | Yes | Get day snapshot |
+| `GET` | `/api/v1/scenarios/{scenarioId}/days/{day}/movements` | Yes | Get day movements |
+| `GET` | `/api/v1/scenarios/{scenarioId}/metrics?fromDay={n}&toDay={m}` | Yes | Get metrics range |
 
-**Create scenario** `POST /scenarios`
+Request `POST /api/v1/scenarios`:
 ```json
 {
-  "boardId": "board-uuid",
-  "name": "Sprint 1 Simulation",
-  "tenantId": "tenant-123"
+  "organizationId": "org-uuid",
+  "wipLimit": 3,
+  "teamSize": 4,
+  "seedValue": 42
+}
+```
+
+Request `POST /api/v1/scenarios/{scenarioId}/run`:
+```json
+{
+  "decisions": [
+    {
+      "type": "MOVE_ITEM",
+      "payload": {
+        "cardId": "card-uuid"
+      }
+    }
+  ]
 }
 ```
 
@@ -99,37 +165,37 @@ Response:
 
 ## Error Responses
 
-All errors follow this structure:
-
+Validation errors:
 ```json
 {
-  "error": "BOARD_NOT_FOUND",
-  "message": "Board with id 'abc' not found",
-  "status": 404
+  "errors": ["Name must not be blank"],
+  "requestId": "req-uuid"
 }
 ```
 
-| Error code | HTTP Status | Description |
-|---|---|---|
-| `BOARD_NOT_FOUND` | 404 | Board does not exist |
-| `COLUMN_NOT_FOUND` | 404 | Column does not exist |
-| `DUPLICATE_COLUMN_NAME` | 409 | Column name already exists on this board |
-| `VALIDATION_ERROR` | 422 | Input validation failed |
-| `PERSISTENCE_ERROR` | 500 | Database operation failed |
-| `UNAUTHORIZED` | 401 | Missing or invalid JWT token |
-| `RATE_LIMIT_EXCEEDED` | 429 | More than 100 requests/min from this IP |
+Domain/infrastructure errors:
+```json
+{
+  "error": "Board not found",
+  "requestId": "req-uuid"
+}
+```
+
+Common statuses:
+
+| HTTP | Meaning |
+|---|---|
+| `400` | Validation error / malformed payload |
+| `401` | Missing or invalid JWT |
+| `404` | Resource not found |
+| `409` | Day already executed |
+| `429` | Rate limit exceeded |
+| `500` | Internal persistence/server error |
 
 ---
 
 ## Rate Limiting
 
-100 requests per minute per IP. Exceeding returns `429 Too Many Requests`.
+Global rate limit: **100 requests/minute per client IP**.
 
----
-
-## OpenAPI / Swagger
-
-- Swagger UI: `http://localhost:8080/swagger`
-- OpenAPI JSON: `http://localhost:8080/openapi`
-
-Generated by [ktor-openapi 5.6.0](https://github.com/SMILEY4/ktor-openapi) + ktor-swagger-ui 5.6.0.
+`X-Forwarded-For` is used when present.
