@@ -106,8 +106,18 @@ Use cases must fetch steps/cards and hydrate before aggregate operations that re
 
 ### Simulation context consistency
 
-`RunDayUseCase` validates `SimulationState.context` against `Scenario` (`organizationId`/`boardId`) and assignment integrity (`workerAssignments` must reference known workers/steps in context).  
+`RunDayUseCase` validates `SimulationState.context` against `Scenario` (`organizationId`/`boardId`) and assignment integrity:
+- `workerAssignments` must reference known workers/steps in context.
+- assigned `Step` must belong to the same `boardId` in context.
+- assigned `Worker` must have the `Step.requiredAbility`.
+
 If state JSON is manually changed or corrupted, `run day` returns validation error.
+
+### Simulation determinism
+
+`SimulationEngine.runDay` remains deterministic for same inputs:
+- auto-advance ordering is seed-based.
+- assigned-worker daily capacities are generated from a stable seed derived from simulation seed + day + workerId + stepId.
 
 ### JWT dev endpoint missing
 

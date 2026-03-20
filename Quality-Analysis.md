@@ -10,13 +10,13 @@ Last updated: March 20, 2026.
 
 | Skill | Dimension | Score | Current state |
 |---|---|---|---|
-| `ddd` | Domain Modeling | 8.8 | Domain aligned around `Organization`, `Board`, `Step`, `Card`, `Scenario`, `SimulationState`; simulator concepts (`Worker`, `Ability`, `Squad`, `Tribe`) are explicit. |
+| `ddd` | Domain Modeling | 8.9 | Domain aligned around `Organization`, `Board`, `Step`, `Card`, `Scenario`, `SimulationState`; simulator concepts (`Worker`, `Ability`, `Squad`, `Tribe`) are explicit and run-day context validation is stronger. |
 | `clean-architecture` | Layering | 9.5 | Clear dependency flow (`http_api` -> `usecases` -> `domain`) with adapters in `sql_persistence`. |
 | `screaming-architecture` | Package Intent | 8.5 | Module names communicate intent; routes/use cases are grouped by domain capability. |
 | `solid-principles` | SOLID | 8.6 | Good SRP and DIP in use cases and ports; some transitional compatibility paths still increase cognitive load. |
-| `fp-oo-kotlin` | Functional Kotlin | 9.0 | `Either<DomainError, T>`, immutable models, and explicit validation patterns are consistently used. |
+| `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, immutable models, and explicit validation patterns are consistently used, including explicit assignment consistency checks in use cases. |
 | `refactoring` | Code Health | 8.4 | Recent naming/domain refactors improved consistency; transitional compatibility still present by design. |
-| `testing-and-observability` | Test Quality | 9.1 | Strong unit/integration/route coverage with enforced JaCoCo gate and scenario-focused tests. |
+| `testing-and-observability` | Test Quality | 9.2 | Strong unit/integration/route coverage with enforced JaCoCo gate, serializer compatibility tests, and scenario-focused execution determinism tests. |
 | `kotlin-quality-pipeline` | CI Gates | 9.5 | Detekt + KtLint + JaCoCo + tests are enforced in CI (`testAll`). |
 | `openapi-quality` | API Docs | 8.2 | OpenAPI specs are present for all main routes; examples can still be expanded route-by-route. |
 | `db-migrations` | Schema Management | 8.8 | Flyway schema consolidated and coherent with current domain (`steps`, `organizations`); migration discipline remains critical. |
@@ -35,6 +35,7 @@ Last updated: March 20, 2026.
 
 - Consistent use of domain terms in code and persistence (`Step`, `Organization`, `CardState`).
 - Robust CI quality gates with fast feedback on tests, style, static analysis, and coverage.
+- Deterministic simulation behavior was reinforced by stable worker-execution seeding and corresponding tests.
 - Good observability baseline with metrics, traces, structured logs, and request correlation.
 - Architecture documentation significantly improved and now closer to implementation.
 
@@ -47,6 +48,7 @@ Last updated: March 20, 2026.
 | Transitional naming compatibility | Compatibility contracts (`ColumnRepository`, `columnId`) still coexist with `Step`. | Plan and execute a final compatibility removal milestone when API contract allows. |
 | OpenAPI examples | Some routes still have minimal payload examples. | Add concrete request/response examples and error examples for all endpoints. |
 | Domain events | Important state transitions are explicit but not event-modeled. | Introduce domain events for key simulation actions when integration needs emerge. |
+| Determinism transparency | Deterministic behavior exists but is not yet externally visible in API responses/metadata. | Add optional debug metadata endpoint/flag to expose seed and deterministic execution inputs when needed. |
 | Boundary automation | Boundaries are clear but mainly convention/enforcement via current checks. | Add additional architectural boundary checks if complexity grows. |
 
 ---

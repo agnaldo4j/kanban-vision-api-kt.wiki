@@ -295,12 +295,13 @@ sequenceDiagram
     Routes->>UC: execute(RunDayCommand)
     UC->>ScRepo: findById(id)
     UC->>ScRepo: findState(id)
-    UC->>UC: validate state.context organizationId/boardId/assignments
+    UC->>UC: validate context organizationId/boardId
+    UC->>UC: validate assignments (known worker/step, same board, required ability)
     UC->>SnapRepo: findByDay(id, currentDay)
     SnapRepo-->>UC: null (not executed yet)
     UC->>Engine: runDay(id, state, decisions, seed)
     Engine->>Engine: apply decisions + auto-advance
-    Engine->>Engine: execute assigned workers on step cards
+    Engine->>Engine: execute assigned workers on step cards (stable seed per day/worker/step)
     Engine-->>UC: SimulationResult(newState, snapshot)
     UC->>ScRepo: saveState(id, newState)
     UC->>SnapRepo: save(snapshot)
@@ -356,5 +357,7 @@ sequenceDiagram
 - `Step` is the flow stage model; legacy `Column` naming remains only where compatibility contracts still require it.
 - `Organization` replaced legacy `Tenant` semantics.
 - `SimulationState` now carries `SimulationContext`, binding the simulation to `organizationId`, `boardId`, `steps`, team structure (`tribes/squads/workers`) and worker-step assignments.
-- Worker execution is integrated in the simulation engine through `Step.executeCard`, consuming card effort by required ability and daily worker capacities.
+- `RunDayUseCase` validates `SimulationContext` consistency before execution: scenario/org-board match, assignment references, step board ownership, and worker required ability.
+- Worker execution is integrated through `Step.executeCard`, consuming card effort by required ability and daily worker capacities.
+- Assigned-worker execution uses a stable seed derived from simulation seed + day + workerId + stepId to keep runs reproducible and robust to internal refactors.
 - Persistence serializers keep transitional decode compatibility (`items` and `workItemId`) for old JSON payloads.

@@ -161,6 +161,10 @@ Request `POST /api/v1/scenarios/{scenarioId}/run`:
 }
 ```
 
+Notes:
+- `run day` uses the `seedValue` defined when the scenario was created.
+- For same scenario state + same decisions + same seed, simulation output is deterministic.
+
 ---
 
 ## Error Responses
