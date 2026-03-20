@@ -8,7 +8,7 @@
 
 | Page | Description |
 |---|---|
-| [Architecture](Architecture) | Hexagonal architecture, C4 diagrams, modules, CQS, error handling |
+| [Architecture](Architecture) | Hexagonal arch, C4, class diagrams (modules/domain) and sequence diagrams |
 | [Development Guide](Development-Guide) | Local setup, Gradle, Java 21, testing, quality gates |
 | [API Reference](API-Reference) | Endpoints, JWT authentication, OpenAPI/Swagger |
 | [Observability](Observability) | Prometheus metrics, Grafana dashboards, OTel Agent, structured logs |

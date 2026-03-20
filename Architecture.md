@@ -2,182 +2,343 @@
 
 ## Overview
 
-Kanban Vision API follows **Hexagonal (Ports & Adapters) / Clean Architecture** with a strict dependency rule:
+The project follows **Clean Architecture / Hexagonal Architecture** with four main modules:
 
-```
-http_api → usecases → domain
-sql_persistence → domain
-sql_persistence → usecases
-http_api → sql_persistence   (wiring only, via Koin DI)
-```
+- `domain`: pure business model and simulation rules.
+- `usecases`: application services (commands/queries), orchestration, repository ports.
+- `sql_persistence`: PostgreSQL adapters, JDBC repositories, Flyway migrations, JSON serializers.
+- `http_api`: Ktor routes, DTOs, DI wiring, auth, observability endpoints.
 
-Domain stays pure — zero framework imports in `domain/`.
+Compatibility note:
+
+- The API and persistence are moving from legacy naming (`Column`) to domain naming (`Step`).
+- Current contracts keep `ColumnRepository` for backward compatibility while `StepRepository` is already available and preferred for new use cases.
 
 ---
 
-## C4 Model
+## C4 - Context
 
-### Level 1 — System Context
+```mermaid
+flowchart LR
+    user["Product Owner / Player"]
+    api["Kanban Vision API (Ktor)"]
+    db["PostgreSQL"]
+    obs["Prometheus + Grafana + OTel"]
 
-```
-┌──────────────────────────────────────────────────────┐
-│                   Kanban Vision API                  │
-│                                                      │
-│  ┌────────────┐   REST/JWT   ┌────────────────────┐  │
-│  │  External  │ ──────────▶ │  Kanban Vision API  │  │
-│  │   Client   │             │  (Ktor / Kotlin)    │  │
-│  └────────────┘             └────────┬───────────┘  │
-│                                      │               │
-│                                      ▼               │
-│                             ┌────────────────┐       │
-│                             │  PostgreSQL DB │       │
-│                             └────────────────┘       │
-└──────────────────────────────────────────────────────┘
+    user -->|"REST/JSON"| api
+    api -->|"read/write"| db
+    api -->|"metrics/traces/logs"| obs
 ```
 
-### Level 2 — Containers
+## C4 - Containers
 
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                        Kanban Vision API                         │
-│                                                                  │
-│  ┌─────────────┐   ┌──────────────┐   ┌──────────────────────┐  │
-│  │  http_api   │──▶│   usecases   │──▶│       domain         │  │
-│  │  (Ktor)     │   │  (App Layer) │   │  (Pure Kotlin)       │  │
-│  └──────┬──────┘   └──────────────┘   └──────────────────────┘  │
-│         │                                         ▲              │
-│         │          ┌──────────────────────────────┘              │
-│         └─────────▶│       sql_persistence                       │
-│                    │  (JDBC + HikariCP + Flyway)                 │
-│                    └──────────────────┬─────────────────────────┘│
-│                                       │                          │
-└───────────────────────────────────────┼──────────────────────────┘
-                                        ▼
-                              ┌──────────────────┐
-                              │   PostgreSQL      │
-                              └──────────────────┘
+```mermaid
+flowchart TB
+    subgraph app["Kanban Vision API"]
+      http["http_api\nKtor routes + DTO + DI"]
+      usecases["usecases\nApplication services + ports"]
+      domain["domain\nEntities + Value Objects + SimulationEngine"]
+      persistence["sql_persistence\nJDBC adapters + Flyway + serializers"]
+    end
+
+    db["PostgreSQL"]
+    monitor["Prometheus/Grafana"]
+
+    http --> usecases
+    usecases --> domain
+    usecases --> persistence
+    persistence --> db
+    http --> monitor
 ```
 
-### Level 3 — Components (http_api)
+## C4 - Components (Application Core)
 
-```
-Main.kt
-├── Plugins
-│   ├── ObservabilityPlugin   (MDC, structured logs)
-│   ├── AuthPlugin            (JWT Bearer)
-│   ├── MetricsPlugin         (Micrometer / Prometheus)
-│   ├── RateLimitPlugin       (100 req/min per IP)
-│   ├── SerializationPlugin   (kotlinx.serialization)
-│   └── StatusPagesPlugin     (DomainError → HTTP status)
-├── Routes
-│   ├── BoardRoutes
-│   ├── ColumnRoutes
-│   ├── CardRoutes
-│   ├── ScenarioRoutes
-│   └── AuthRoutes            (only when JWT_DEV_MODE=true)
-└── AppModule (Koin)          (binds Jdbc*Repository to ports)
+```mermaid
+flowchart LR
+    routes["Routes\n(Board/Card/Step/Scenario)"]
+    uc["Use Cases\nCreate/Get/RunDay/..."]
+    ports["Ports\nBoardRepository, CardRepository,\nStepRepository, ScenarioRepository,..."]
+    sim["SimulationEnginePort\n(DefaultSimulationEngine)"]
+    domain["Domain\nScenario, SimulationState, Card, Step, ..."]
+    adapters["JDBC Adapters\nJdbc*Repository"]
+
+    routes --> uc
+    uc --> ports
+    uc --> sim
+    sim --> domain
+    adapters --> ports
 ```
 
 ---
 
-## Modules
+## Class Diagram - Domain (Main)
 
-| Module | Responsibility | Dependencies |
-|---|---|---|
-| `domain` | Entities, value objects, aggregate roots | None (pure Kotlin) |
-| `usecases` | Application logic, CQS commands/queries, port interfaces | `domain` |
-| `sql_persistence` | JDBC adapters, Flyway, HikariCP | `domain`, `usecases` |
-| `http_api` | Ktor server, routes, plugins, Koin wiring | All modules |
+```mermaid
+classDiagram
+    class Organization {
+      +String id
+      +String name
+      +List~Tribe~ tribes
+      +Audit audit
+    }
 
----
+    class Tribe {
+      +String id
+      +String name
+      +List~Squad~ squads
+      +Audit audit
+    }
 
-## Board Aggregate
+    class Squad {
+      +String id
+      +String name
+      +List~Worker~ workers
+      +Audit audit
+    }
 
-`Board` is the Aggregate Root for Board Management.
+    class Worker {
+      +String id
+      +String name
+      +Set~Ability~ abilities
+      +hasAbility(AbilityName) Boolean
+      +generateDailyCapacities(Random, Int, Int) Map~AbilityName,Int~
+    }
 
-**Invariants enforced at domain level:**
-- Column names are unique per board (`board.addColumn(name)` raises `DuplicateColumnName`)
-- A card's column must belong to the board (`board.addCard(column, title, description)` raises `ColumnNotFound`)
+    class Ability {
+      +String id
+      +AbilityName name
+      +Seniority seniority
+      +Audit audit
+    }
 
-**Hydration pattern** (critical — JDBC returns empty collections):
+    class Board {
+      +String id
+      +String name
+      +List~Step~ columns
+      +addColumn(String, AbilityName) Step
+      +addCard(Step, String, String) Card
+    }
 
-```kotlin
-// in use case — ALWAYS hydrate before calling aggregate methods
-val board = boardRepository.findById(boardId)        // columns = emptyList()
-val columns = columnRepository.findByBoardId(boardId)
-val hydratedBoard = board.copy(columns = columns)    // hydrated
-hydratedBoard.addColumn(name)                        // safe to call
+    class Step {
+      +String id
+      +String boardId
+      +String name
+      +Int position
+      +AbilityName requiredAbility
+      +List~Card~ cards
+      +canAssign(Worker) Boolean
+      +assignWorker(Worker, Map~Worker,String~) Map~Worker,String~
+      +assignWorkerByWorkerId(Worker, Map~String,String~) Map~String,String~
+      +executeCard(Worker, SimulatorCard, Map~AbilityName,Int~) ExecutionResult
+    }
+
+    class Card {
+      +String id
+      +String columnId
+      +String title
+      +String description
+      +Int position
+      +ServiceClass serviceClass
+      +CardState state
+      +Int agingDays
+      +moveTo(String, Int) Card
+      +advance() Card
+      +block() Card
+      +incrementAge() Card
+    }
+
+    class SimulatorCard {
+      +String id
+      +String title
+      +Int analysisEffort
+      +Int developmentEffort
+      +Int testEffort
+      +Int deployEffort
+      +consumeEffort(AbilityName, Int) SimulatorCard
+      +remainingEffortFor(AbilityName) Int
+    }
+
+    class Scenario {
+      +String id
+      +String organizationId
+      +ScenarioConfig config
+      +String boardId
+    }
+
+    class SimulationState {
+      +SimulationDay currentDay
+      +List~Card~ cards
+      +PolicySet policySet
+    }
+
+    class DailySnapshot {
+      +String scenarioId
+      +SimulationDay day
+      +FlowMetrics metrics
+      +List~Movement~ movements
+    }
+
+    Organization "1" o-- "*" Tribe
+    Tribe "1" o-- "*" Squad
+    Squad "1" o-- "*" Worker
+    Worker "1" o-- "*" Ability
+    Board "1" o-- "*" Step
+    Step "1" o-- "*" Card
+    Scenario --> SimulationState
+    SimulationState --> Card
+    Scenario --> DailySnapshot
+```
+
+## Class Diagram - Modules and Ports
+
+```mermaid
+classDiagram
+    class HttpApiModule
+    class UseCasesModule
+    class DomainModule
+    class SqlPersistenceModule
+
+    class BoardRepository
+    class CardRepository
+    class ColumnRepository
+    class StepRepository
+    class OrganizationRepository
+    class ScenarioRepository
+    class SnapshotRepository
+    class SimulationEnginePort
+
+    class JdbcBoardRepository
+    class JdbcCardRepository
+    class JdbcStepRepository
+    class JdbcStepDomainRepository
+    class JdbcOrganizationRepository
+    class JdbcScenarioRepository
+    class JdbcSnapshotRepository
+    class DefaultSimulationEngine
+
+    HttpApiModule --> UseCasesModule
+    UseCasesModule --> DomainModule
+    UseCasesModule ..> BoardRepository
+    UseCasesModule ..> CardRepository
+    UseCasesModule ..> ColumnRepository
+    UseCasesModule ..> StepRepository
+    UseCasesModule ..> OrganizationRepository
+    UseCasesModule ..> ScenarioRepository
+    UseCasesModule ..> SnapshotRepository
+    UseCasesModule ..> SimulationEnginePort
+
+    JdbcBoardRepository ..|> BoardRepository
+    JdbcCardRepository ..|> CardRepository
+    JdbcStepRepository ..|> ColumnRepository
+    JdbcStepDomainRepository ..|> StepRepository
+    JdbcOrganizationRepository ..|> OrganizationRepository
+    JdbcScenarioRepository ..|> ScenarioRepository
+    JdbcSnapshotRepository ..|> SnapshotRepository
+    DefaultSimulationEngine ..|> SimulationEnginePort
+
+    SqlPersistenceModule --> JdbcBoardRepository
+    SqlPersistenceModule --> JdbcCardRepository
+    SqlPersistenceModule --> JdbcStepRepository
+    SqlPersistenceModule --> JdbcStepDomainRepository
+    SqlPersistenceModule --> JdbcOrganizationRepository
+    SqlPersistenceModule --> JdbcScenarioRepository
+    SqlPersistenceModule --> JdbcSnapshotRepository
 ```
 
 ---
 
-## CQS — Command Query Separation
+## Sequence Diagram - Create Scenario
 
-Every use case accepts exactly one `Command` (mutates state) or `Query` (reads state):
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Routes as ScenarioRoutes
+    participant UC as CreateScenarioUseCase
+    participant OrgRepo as OrganizationRepository
+    participant ScRepo as ScenarioRepository
 
-```kotlin
-// Command — mutates
-data class CreateBoardCommand(val name: String, val tenantId: TenantId)
-class CreateBoardUseCase(private val boardRepository: BoardRepository) {
-    suspend fun execute(command: CreateBoardCommand): Either<DomainError, BoardId>
-}
+    Client->>Routes: POST /scenarios (organizationId, wipLimit, teamSize, seedValue)
+    Routes->>UC: execute(CreateScenarioCommand)
+    UC->>OrgRepo: findById(organizationId)
+    OrgRepo-->>UC: Organization
+    UC->>UC: Scenario.create + SimulationState.initial
+    UC->>ScRepo: save(scenario)
+    UC->>ScRepo: saveState(scenarioId, initialState)
+    ScRepo-->>UC: OK
+    UC-->>Routes: Right(scenarioId)
+    Routes-->>Client: 201 Created
+```
 
-// Query — reads
-data class GetBoardQuery(val boardId: BoardId)
-class GetBoardUseCase(private val boardRepository: BoardRepository) {
-    suspend fun execute(query: GetBoardQuery): Either<DomainError, Board>
-}
+## Sequence Diagram - Run Day
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Routes as ScenarioRoutes
+    participant UC as RunDayUseCase
+    participant ScRepo as ScenarioRepository
+    participant SnapRepo as SnapshotRepository
+    participant Engine as SimulationEnginePort
+
+    Client->>Routes: POST /scenarios/{id}/run (decisions[])
+    Routes->>UC: execute(RunDayCommand)
+    UC->>ScRepo: findById(id)
+    UC->>ScRepo: findState(id)
+    UC->>SnapRepo: findByDay(id, currentDay)
+    SnapRepo-->>UC: null (not executed yet)
+    UC->>Engine: runDay(id, state, decisions, seed)
+    Engine-->>UC: SimulationResult(newState, snapshot)
+    UC->>ScRepo: saveState(id, newState)
+    UC->>SnapRepo: save(snapshot)
+    UC-->>Routes: Right(snapshot)
+    Routes-->>Client: 200 OK (DailySnapshotResponse)
+```
+
+## Sequence Diagram - Create Step and Create Card
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant StepRoute as StepRoutes
+    participant StepUC as CreateStepUseCase
+    participant BoardRepo as BoardRepository
+    participant StepRepo as StepRepository
+
+    Client->>StepRoute: POST /steps (boardId, name, requiredAbility)
+    StepRoute->>StepUC: execute(CreateStepCommand)
+    StepUC->>BoardRepo: findById(boardId)
+    StepUC->>StepRepo: findByBoardId(boardId)
+    StepUC->>StepUC: Step.create(position = existingSteps.size)
+    StepUC->>StepRepo: save(step)
+    StepUC-->>StepRoute: Right(stepId)
+    StepRoute-->>Client: 201 Created
+```
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant CardRoute as CardRoutes
+    participant CardUC as CreateCardUseCase
+    participant ColRepo as ColumnRepository
+    participant BoardRepo as BoardRepository
+    participant CardRepo as CardRepository
+
+    Client->>CardRoute: POST /cards (columnId, title, description)
+    CardRoute->>CardUC: execute(CreateCardCommand)
+    CardUC->>ColRepo: findById(columnId)
+    CardUC->>BoardRepo: findById(boardId)
+    CardUC->>CardRepo: findByColumnId(columnId)
+    CardUC->>CardUC: board.addCard(step, title, description)
+    CardUC->>CardRepo: save(card)
+    CardUC-->>CardRoute: Right(cardId)
+    CardRoute-->>Client: 201 Created
 ```
 
 ---
 
-## Error Handling — Either
+## Design Notes
 
-Domain errors are modeled as `Either<DomainError, T>` via Arrow-kt. Routes fold the result:
-
-```kotlin
-useCase.execute(command).fold(
-    ifLeft  = { call.respondWithDomainError(it) },
-    ifRight = { call.respond(HttpStatusCode.Created, it) }
-)
-```
-
-`DomainError` is a sealed hierarchy — each error maps to a specific HTTP status in `StatusPagesPlugin`.
-
----
-
-## Package Structure
-
-```
-com.kanbanvision
-├── domain/
-│   ├── board/          Board, Column, Card, BoardId, ColumnId, CardId
-│   ├── simulation/     Scenario, SimulationEngine, DailySnapshot
-│   └── shared/         TenantId, DomainError (sealed)
-├── usecases/
-│   ├── board/          CreateBoardUseCase, GetBoardUseCase, ...
-│   ├── simulation/     CreateScenarioUseCase, RunDayUseCase, ...
-│   └── repositories/   BoardRepository, ScenarioRepository, ... (ports)
-├── sql_persistence/
-│   ├── repositories/   JdbcBoardRepository, JdbcScenarioRepository, ...
-│   ├── serializers/    kotlinx.serialization surrogates for JSON columns
-│   └── db/migration/   V1__initial_schema.sql … V3__unique_column_name_per_board.sql
-└── http_api/
-    ├── plugins/        Auth, Metrics, RateLimit, Serialization, StatusPages, ...
-    ├── routes/         BoardRoutes, ColumnRoutes, CardRoutes, ScenarioRoutes, ...
-    └── Main.kt
-```
-
----
-
-## Database Schema
-
-Managed by Flyway — migrations in `sql_persistence/src/main/resources/db/migration/`.
-
-| Migration | Purpose |
-|---|---|
-| `V1__initial_schema.sql` | Core tables: `boards`, `columns`, `cards`, `tenants`, `scenarios`, `scenario_states`, `daily_snapshots` |
-| `V2__add_indexes_and_constraints.sql` | Performance indexes + FK constraints |
-| `V3__unique_column_name_per_board.sql` | `UNIQUE(board_id, name)` on `columns` — enforces Board aggregate invariant at DB level |
-
-**Next available migration:** `V4`
+- Domain remains the single source of business invariants.
+- `Step` is the target naming for flow stage; `ColumnRepository` remains temporarily for compatibility.
+- `Organization` replaced legacy `Tenant` semantics.
+- Persistence serializers keep transitional decode compatibility (`items` and `workItemId`) for old JSON payloads.
