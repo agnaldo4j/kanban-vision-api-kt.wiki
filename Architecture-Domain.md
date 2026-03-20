@@ -4,20 +4,19 @@
 
 O módulo `domain` concentra regras de negócio puras e invariantes do simulador Kanban.
 
-Este documento é a base de evolução do domínio e define a linguagem ubíqua oficial:
-
-- `Organization` possui várias `Simulation`.
-- `Simulation` é a "capa" da execução (nome, status, dia corrente) e orquestra a simulação.
-- `Scenario` define o contexto de negócio da simulação (regras, board, decisões e histórico diário).
-- `Scenario` contém `ScenarioRules`.
-- `Scenario` contém um `Board`.
-- `Step` contém os `Worker` que estão trabalhando naquele step.
+Este documento é a base oficial para evolução do modelo e da linguagem ubíqua do projeto.
 
 ## Modelo de Domínio (Completo)
 
 ```mermaid
 classDiagram
 direction LR
+
+class Domain {
+  <<interface>>
+  +id: String
+  +audit: Audit
+}
 
 class Audit {
   +createdAt: Instant
@@ -51,8 +50,6 @@ class Worker {
   +name: String
   +abilities: Set~Ability~
   +audit: Audit
-  +generateDailyCapacities(seed): Map~AbilityName,Int~
-  +hasAbility(ability): Boolean
 }
 
 class Ability {
@@ -107,7 +104,6 @@ class Simulation {
   +organization: Organization
   +scenario: Scenario
   +audit: Audit
-  +runDay(decisions, seed): DailySnapshot
 }
 
 class Scenario {
@@ -130,6 +126,7 @@ class ScenarioRules {
 }
 
 class PolicySet {
+  +id: String
   +wipLimit: Int
   +audit: Audit
 }
@@ -156,6 +153,7 @@ class DailySnapshot {
 }
 
 class FlowMetrics {
+  +id: String
   +throughput: Int
   +wipCount: Int
   +blockedCount: Int
@@ -226,6 +224,23 @@ class SimulationStatus {
   FINISHED
 }
 
+Organization ..|> Domain
+Tribe ..|> Domain
+Squad ..|> Domain
+Worker ..|> Domain
+Ability ..|> Domain
+Board ..|> Domain
+Step ..|> Domain
+Card ..|> Domain
+Simulation ..|> Domain
+Scenario ..|> Domain
+ScenarioRules ..|> Domain
+PolicySet ..|> Domain
+Decision ..|> Domain
+DailySnapshot ..|> Domain
+FlowMetrics ..|> Domain
+Movement ..|> Domain
+
 Organization "1" --> "many" Tribe
 Tribe "1" --> "many" Squad
 Squad "1" --> "many" Worker
@@ -257,23 +272,77 @@ Ability --> AbilityName
 Ability --> Seniority
 ```
 
-## Regras de Negócio (Amarradas)
+## Regras de Negócio
 
-1. Um `Worker` só pode trabalhar em um `Step` por vez.
-2. Um `Worker` só pode ser alocado em um `Step` se possuir a `requiredAbility` do step.
-3. Um `Step` não deve aceitar alocação de worker com ability incompatível.
-4. `Step.requiredAbility` é definida na criação do step e guia a execução dos cards naquele ponto do fluxo.
-5. `Simulation` obrigatoriamente possui `SimulationStatus`.
-6. `Scenario` é parte da simulação e contém:
-   - `ScenarioRules` (regras parametrizáveis)
-   - `Board` (fluxo de trabalho)
-   - `decisions` (decisões aplicáveis)
-   - `history` (snapshots diários)
-7. `Card` só avança quando o esforço remanescente da etapa atual é concluído conforme as regras de execução.
-8. Todos os objetos de domínio carregam `id: String` (UUID) e `audit`.
+### 1) Estrutura organizacional
+
+1. `Organization` é a raiz do contexto organizacional e pode possuir várias `Simulation`.
+2. `Organization` contém `tribes`.
+3. Cada `Tribe` contém `squads`.
+4. Cada `Squad` contém `workers`.
+
+### 2) Modelo de simulação
+
+1. `Simulation` é a entidade que representa a execução de uma simulação no tempo.
+2. `Simulation` deve possuir `SimulationStatus` obrigatório.
+3. `Simulation` deve possuir `currentDay` obrigatório.
+4. `Simulation` referencia exatamente um `Scenario`.
+5. `Scenario` representa o contexto de regras e configuração da simulação.
+6. `Scenario` contém `ScenarioRules`.
+7. `Scenario` contém exatamente um `Board`.
+8. `Scenario` contém `decisions` (decisões de simulação).
+9. `Scenario` mantém `history` com snapshots diários executados.
+
+### 3) Regras do board e fluxo
+
+1. `Board` é composto por `Step`.
+2. Cada `Step` possui `requiredAbility` definida no momento de criação.
+3. Cada `Card` pertence a um `Step` (`stepId`).
+4. Cada `Step` contém os `workers` atualmente alocados para executar naquele passo.
+
+### 4) Alocação de workers em step
+
+1. Um `Worker` só pode ser alocado em `Step` cuja `requiredAbility` esteja presente nas `abilities` do worker.
+2. Um `Step` não pode aceitar alocação de worker com ability incompatível.
+3. Um `Worker` só pode trabalhar em um `Step` por vez durante a rodada (dia) de simulação.
+4. O sistema deve impedir estado inválido na origem, não apenas detectar depois.
+
+### 5) Habilidades e senioridade
+
+1. `AbilityName` oficiais: `PRODUCT_MANAGER`, `DEVELOPER`, `TESTER`, `DEPLOYER`.
+2. `Seniority` oficiais: `JR`, `PL`, `SR`.
+3. Worker com ability `TESTER` deve também possuir ability `DEPLOYER` por regra de domínio.
+4. Evoluções futuras de treinamento/contratação devem respeitar invariantes já existentes.
+
+### 6) Regras de execução de card
+
+1. `Card` deve ser criado com esforço por habilidade (`analysis`, `development`, `test`, `deploy`).
+2. `Card` possui esforço remanescente para cada habilidade.
+3. Um card só pode avançar de step quando o esforço remanescente exigido para o step atual for concluído.
+4. `DEPLOYER` exige ability para executar, mas capacidade operacional é tratada como execução máxima no passo de deploy, conforme regra já acordada.
+5. Workers recebem capacidade diária variável por rodada; isso pode impedir conclusão total do card no mesmo dia.
+
+### 7) Rastreabilidade temporal e histórico
+
+1. Cada execução diária gera `DailySnapshot` com métricas e movimentos.
+2. `DailySnapshot` deve referenciar `simulationId`, `scenarioId` e `day`.
+3. `Scenario.history` representa histórico passo a passo dos dias simulados.
+4. Histórico é parte do domínio (não apenas concern técnico de persistência).
+
+### 8) Identidade e auditabilidade
+
+1. Todo objeto de domínio deve implementar `Domain`.
+2. Todo objeto de domínio deve ter `id: String` (UUID).
+3. Todo objeto de domínio deve ter `audit: Audit`.
+4. `Audit` deve permitir rastrear criação, atualização e exclusão lógica quando aplicável.
+
+### 9) Princípios de modelagem adotados
+
+1. O domínio deve refletir linguagem de negócio, não modelo relacional.
+2. Referências entre agregados devem priorizar objeto de domínio no core model.
+3. Persistência é detalhe de infraestrutura e não deve ditar o desenho das entidades de domínio.
+4. O modelo acima é a baseline obrigatória para próximas iterações.
 
 ## Observação de Evolução
 
-A estrutura acima é a referência para as próximas iterações.
-
-Evoluções futuras (como múltiplos boards por simulação: upstream/downstream) devem estender este modelo sem quebrar a linguagem ubíqua definida neste documento.
+A evolução para múltiplos boards por simulação (por exemplo, upstream/downstream) é permitida no futuro, desde que mantenha coerência com este documento e sem quebrar a linguagem ubíqua definida.
