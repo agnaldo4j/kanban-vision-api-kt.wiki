@@ -1,6 +1,6 @@
 # Quality Analysis
 
-Last updated: March 21, 2026.
+Last updated: **March 23, 2026**.
 
 **Overall score: 8.9 / 10**
 
@@ -8,69 +8,109 @@ Last updated: March 21, 2026.
 
 ## 18-Skill Scorecard
 
-| Skill | Dimension | Score | Current state |
+| Skill | Dimensão | Score | Estado atual |
 |---|---|---|---|
-| `ddd` | Domain Modeling | 9.2 | Domain is aligned around `Organization`, `Simulation`, `Scenario`, `Board`, `Step`, `Card`; relation modeling now uses explicit refs (`BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef`) without transitional id-based shortcuts in core aggregates. |
-| `clean-architecture` | Layering | 9.5 | Clear dependency flow (`http_api` -> `usecases` -> `domain`) with adapters in `sql_persistence`. |
-| `screaming-architecture` | Package Intent | 8.5 | Module names communicate intent; routes/use cases are grouped by domain capability. |
-| `solid-principles` | SOLID | 8.9 | Good SRP and DIP in use cases and ports; recent removal of compatibility paths reduced noise and improved cohesion/readability. |
-| `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, immutable models, and explicit validation patterns are consistently used, including explicit assignment consistency checks in use cases. |
-| `refactoring` | Code Health | 9.0 | Compatibility cleanup in core domain completed for key relations (`Card`, `Step`, `DailySnapshot`, `Board.addCard`), with propagation across adapters/tests. |
-| `testing-and-observability` | Test Quality | 9.3 | Strong unit/integration/route coverage with enforced JaCoCo gate; serializer tests now explicitly validate both `simulation` and `scenario` refs. |
-| `kotlin-quality-pipeline` | CI Gates | 9.5 | Detekt + KtLint + JaCoCo + tests are enforced in CI (`testAll`). |
-| `openapi-quality` | API Docs | 8.2 | OpenAPI specs are present for all main routes; examples can still be expanded route-by-route. |
-| `db-migrations` | Schema Management | 8.8 | Flyway schema consolidated and coherent with current domain (`steps`, `organizations`); migration discipline remains critical. |
-| `microservices-modular-monolith` | Module Boundaries | 8.4 | Modular monolith boundaries are clear; architecture remains evolvable without service split. |
-| `local-and-production-environment` | Infra Readiness | 9.0 | Docker, Compose, Kubernetes manifests, and environment-based config are mature. |
-| `opentelemetry` | Observability | 8.8 | Prometheus + Grafana + Tempo + OTel agent integrated and provisioned for local operation. |
-| `evolutionary-change` | Change Management | 8.8 | Incremental PR workflow with explicit policies and strong review loops. |
-| `adr` | Decision Records | 9.0 | ADR set is active and linked to roadmap decisions. |
-| `c4-model` | Architecture Docs | 8.8 | Wiki architecture now includes C4 + class diagrams + sequence diagrams and is current. |
-| `xp-kanban` | Engineering Practices | 8.7 | WIP-focused delivery, PR discipline, and quality-first merge policy are consistently followed. |
-| `definition-of-done` | DoD Compliance | 9.0 | High adherence to tests/coverage/checks before merge. |
+| `ddd` | Domain Modeling | 9.2 | Domínio alinhado em torno de `Organization`, `Simulation`, `Scenario`, `Board`, `Step`, `Card`. Relações usam OO refs (`BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef`) — sem atalhos por id em agregados core. `Board` é Aggregate Root real (GAP-I ✅). |
+| `clean-architecture` | Layering | 9.5 | Fluxo de dependência claro (`http_api → usecases → domain`). Ports em `usecases/repositories/`. ForbiddenImport Detekt impede acesso direto a `Jdbc*Repository` fora do `AppModule` (GAP-S ✅). |
+| `screaming-architecture` | Package Intent | 8.5 | Módulos comunicam intenção; rotas agrupadas por capacidade de negócio. |
+| `solid-principles` | SOLID | 8.9 | SRP e DIP bem aplicados em use cases e portas. Remoção de paths de compatibilidade reduziu acoplamento. |
+| `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. |
+| `refactoring` | Code Health | 9.0 | Cleanup de compatibilidade concluído — `Column → Step` (PRs #87–#91), refs por objeto, suite de testes rebuild. |
+| `testing-and-observability` | Test Quality | 9.3 | Cobertura unitária/integração/rota com gate JaCoCo ≥ 95%. Suite comportamental reconstruída com foco em OO/FP (PR #89). |
+| `kotlin-quality-pipeline` | CI Gates | 9.5 | Detekt + KtLint + JaCoCo + testes executados em CI (`testAll`). |
+| `openapi-quality` | API Docs | 8.2 | Specs OpenAPI presentes em todas as rotas de simulação; exemplos de body pendentes (GAP-N). |
+| `db-migrations` | Schema Management | 8.8 | Flyway schema coerente com domínio (`steps`, `organizations`). Blobs JSON em `simulation_states` e `daily_snapshots` — evolução pendente (GAP-M). |
+| `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Arquitetura evoluível sem split de serviços. |
+| `local-and-production-environment` | Infra Readiness | 9.0 | Docker multi-stage + docker-compose + Kubernetes manifests maduros. `startupProbe` K8s pendente. |
+| `opentelemetry` | Observability | 8.8 | Prometheus + Grafana + Tempo + OTel Java Agent integrados. `traceId`/`spanId` visíveis no JSON. Pattern texto dev não inclui `traceId` (fix pendente). |
+| `evolutionary-change` | Change Management | 8.8 | Workflow incremental com políticas explícitas, protocolo 1-gap-por-sessão e J-curve tolerances. |
+| `adr` | Decision Records | 9.0 | ADR-0004 a ADR-0009 ativas e vinculadas ao roadmap. ADR-0010 a ADR-0013 pendentes. |
+| `c4-model` | Architecture Docs | 8.8 | Wiki inclui C4 + diagramas de classes + diagramas de sequência, atualizados após PRs #87–#91. |
+| `xp-kanban` | Engineering Practices | 8.7 | WIP limit 1, PR discipline, quality-first merge policy seguidos consistentemente. |
+| `definition-of-done` | DoD Compliance | 9.0 | Alta aderência a testes/cobertura/checks antes de merge. |
 
 ---
 
-## Strengths
+## Cobertura JaCoCo (atual)
 
-- Consistent use of domain terms in code and persistence (`Step`, `Organization`, `CardState`).
-- Core domain relations are now explicit object references instead of id-based compatibility shortcuts.
-- Robust CI quality gates with fast feedback on tests, style, static analysis, and coverage.
-- Deterministic simulation behavior remains reinforced by stable worker-execution seeding and corresponding tests.
-- Good observability baseline with metrics, traces, structured logs, and request correlation.
-- Architecture documentation significantly improved and now closer to implementation.
-- Current JaCoCo instruction coverage remains above gate in main modules: `domain 95.60%`, `sql_persistence 95.05%`, `http_api 95.43%`.
+| Módulo | Cobertura |
+|---|---|
+| `domain` | 95.60% |
+| `sql_persistence` | 95.05% |
+| `http_api` | 95.43% |
 
 ---
 
-## Main Improvement Points
+## Pontos Fortes
 
-| Topic | Current gap | Suggested next step |
+- Terminologia de domínio consistente no código e persistência (`Step`, `Organization`, `CardState`).
+- Relações core com OO refs — sem shortcuts por string id em agregados.
+- Gates de CI robustos com feedback rápido em testes, estilo, análise estática e cobertura.
+- Comportamento determinístico da simulação reforçado por seeding estável de workers.
+- Baseline de observabilidade completo: métricas, traces, logs estruturados e correlação de requests.
+- Documentação de arquitetura alinhada com o código atual (pós PRs #87–#91).
+
+---
+
+## Roadmap de Gaps (ADR-0004)
+
+### P3 — Domínio (em andamento)
+
+| Gap | Tipo | Status | Descrição |
+|---|---|---|---|
+| GAP-J | M | 📋 Todo | Analytics API: paginação + série temporal + CFD endpoint |
+| GAP-H | E | ⏳ Backlog | Domain Events — CP5 feedback loops (ADR-0010 necessária) |
+| GAP-K | E | ⏳ Backlog | Contract Tests Pact (ADR-0011 necessária) |
+
+### P4 — Excelência (pendente)
+
+| Gap | Tipo | Status | Descrição |
+|---|---|---|---|
+| GAP-T | N | ⏳ Backlog | Context Map: 3 BCs atuais + 2 candidatos a extração |
+| GAP-X | N | ⏳ Backlog | ServiceClass: DATE_DRIVEN + INTANGIBLE (Burrows — 4 classes) |
+| GAP-N | N | ⏳ Backlog | OpenAPI: exemplos + query params analytics + Bearer schema |
+| GAP-L | M | ⏳ Backlog | PITest mutation testing |
+| GAP-R | E | ⏳ Backlog | Domain API Build Module — ativar apenas quando build > 2min |
+| GAP-M | E | ⏳ Backlog | Schema boundaries PostgreSQL (ADR-0013) |
+
+### Fixes pendentes
+
+| Fix | Descrição |
+|---|---|
+| startupProbe | Adicionar ao `k8s/03-deployment.yml` |
+| traceId text appender | Adicionar `traceId`/`spanId` ao pattern texto do logback |
+| PR template DoD | Checklist Definition of Done em `.github/pull_request_template.md` |
+
+---
+
+## Principais Pontos de Melhoria
+
+| Tópico | Gap atual | Próximo passo |
 |---|---|---|
-| Cross-layer identity typing | Use case commands/queries and HTTP DTOs still rely on raw `String` ids by contract. | Evaluate lightweight identity VOs at application boundary where it improves safety without harming API clarity. |
-| OpenAPI examples | Some routes still have minimal payload examples. | Add concrete request/response examples and error examples for all endpoints. |
-| Domain events | Important state transitions are explicit but not event-modeled. | Introduce domain events for key simulation actions when integration needs emerge. |
-| Determinism transparency | Deterministic behavior exists but is not yet externally visible in API responses/metadata. | Add optional debug metadata endpoint/flag to expose seed and deterministic execution inputs when needed. |
-| Boundary automation | Boundaries are clear but mainly convention/enforcement via current checks. | Add additional architectural boundary checks if complexity grows. |
-| Codecov reliability | Codecov comments/workflow still report reduced functionality when GitHub App is not fully installed. | Install/verify Codecov GitHub App configuration to stabilize PR feedback and badge behavior. |
+| Analytics API | Sem endpoints de lista paginada ou CFD | GAP-J: série temporal + CFD endpoint |
+| Domain Events | Transições de estado explícitas mas sem event model | GAP-H: ADR-0010 + implementação |
+| ServiceClass incompleto | Apenas EXPEDITE e STANDARD implementados | GAP-X: DATE_DRIVEN + INTANGIBLE |
+| OpenAPI exemplos | Alguns endpoints com exemplos mínimos | GAP-N: exemplos concretos + query params |
+| Boundary automation | Boundaries claros mas principalmente por convenção | Crescem com o projeto — monitorar |
+| startupProbe K8s | Ausente no `k8s/03-deployment.yml` | Fix simples — próximo PR |
 
 ---
 
-## Roadmap Reference
-
-Canonical roadmap and gap discussion:
+## Referência do Roadmap
 
 - [ADR-0004 — Avaliação de Qualidade e Gaps Priorizados](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/adr/ADR-0004-avaliacao-qualidade-gaps-priorizados.md)
 
-Use this page as an execution snapshot and ADR-0004 as the decision/history source.
+Use esta página como snapshot de execução. ADR-0004 é a fonte de decisões e histórico.
 
 ---
 
 ## Evolution Snapshot
 
-| Period | Main outcome |
+| Período | Resultado principal |
 |---|---|
-| Initial cycles | Baseline architecture, tests, quality tooling |
-| Hardening and operations cycles | Auth, health, metrics, rate limit, structured logs, CI/CD improvements |
-| Domain evolution cycles | Organization/Step/CardState unification, simulator model expansion, persistence/schema alignment, and removal of id-based relation compatibility in core domain |
-| Documentation refresh | Wiki pages aligned with current codebase and architecture flows |
+| Ciclos iniciais | Baseline de arquitetura, testes, qualidade estática |
+| Hardening (P1) | Auth JWT, health check real, graceful shutdown |
+| Operações (P2) | Métricas, rate limit, logs JSON, Docker, K8s, CI/CD, alertas Grafana |
+| Domínio (P3 parcial) | OTel Agent, SimulationEnginePort, ForbiddenImport rule, Board Aggregate Root |
+| Refactors #87–#91 | Column→Step, OO refs, suite comportamental rebuild — domínio mais expressivo |
+| Documentação | Wiki alinhado com código atual, C4 + class + sequence diagrams |

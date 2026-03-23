@@ -2,106 +2,137 @@
 
 ## Stack
 
-| Component | Source |
+```mermaid
+flowchart LR
+    APP[kanban-vision-api] -->|/metrics| P[Prometheus]
+    APP -->|OTLP gRPC| T[Grafana Tempo]
+    APP -->|stdout JSON| L[Loki / stdout]
+    P --> G[Grafana]
+    T --> G
+    L --> G
+```
+
+| Componente | Fonte |
 |---|---|
 | Micrometer + Ktor Micrometer plugin | `http_api/plugins/Metrics.kt` |
 | Prometheus | `observability/prometheus.yml` |
-| Grafana | `observability/grafana/*` |
-| Tempo (traces) | `observability/tempo.yml` |
-| Logback JSON/Text | `http_api/src/main/resources/logback.xml` |
+| Grafana + Alertmanager | `observability/grafana/*` |
+| Grafana Tempo (traces) | `observability/tempo.yml` |
+| OpenTelemetry Java Agent | Dockerfile stage `otel-agent` |
+| Logback JSON / texto | `http_api/src/main/resources/logback.xml` |
 
 ---
 
-## Metrics
+## Métricas
 
-Metrics endpoint:
+Endpoint Prometheus: `GET /metrics`
 
-- `GET /metrics` (Prometheus format)
+### Métricas de domínio
 
-Domain metric:
+| Métrica | Tipo | Descrição |
+|---|---|---|
+| `kanban_simulation_days_executed_total` | Counter | Total de dias de simulação executados |
 
-- `kanban_simulation_days_executed_total`
+### Métricas automáticas (Ktor + JVM + HikariCP)
 
-Also available:
-
-- Ktor HTTP metrics (`ktor_http_server_requests_seconds_*`)
-- JVM metrics (`jvm_*`)
-- HikariCP metrics (`hikaricp_*`)
-
----
-
-## Prometheus
-
-Config file:
-
-- `observability/prometheus.yml`
-
-Alert rules:
-
-- `observability/prometheus-alerts.yml`
-
-Configured alerts:
-
-| Alert | Meaning |
+| Prefixo | Origem |
 |---|---|
-| `HighHttpErrorRate` | HTTP 5xx rate > 5% |
-| `HighHttpLatencyP95` | p95 latency > 2s |
-| `HikariPoolExhaustion` | connection pool > 90% usage |
-| `ServiceDown` | API target unavailable |
+| `ktor_http_server_requests_seconds_*` | Ktor Micrometer plugin |
+| `jvm_*` | Micrometer JVM metrics |
+| `hikaricp_*` | HikariCP connection pool |
 
-Access:
+---
 
-- http://localhost:9090
+## Alertas Prometheus
+
+Config: `observability/prometheus-alerts.yml`
+
+| Alerta | Condição |
+|---|---|
+| `HighHttpErrorRate` | Taxa HTTP 5xx > 5% |
+| `HighHttpLatencyP95` | p95 de latência > 2s |
+| `HikariPoolExhaustion` | Connection pool > 90% |
+| `ServiceDown` | Target da API indisponível |
+
+Acesso: http://localhost:9090
 
 ---
 
 ## Grafana
 
-Access:
+Acesso: http://localhost:3000
 
-- http://localhost:3000
+Provisioning automático:
 
-Provisioning paths:
+| Tipo | Caminho |
+|---|---|
+| Datasources | `observability/grafana/provisioning/datasources/*.yml` |
+| Dashboard provider | `observability/grafana/provisioning/dashboards/dashboard.yml` |
+| Dashboard JSON | `observability/grafana/dashboards/kanban-vision-api.json` |
 
-- Datasources: `observability/grafana/provisioning/datasources/*.yml`
-- Dashboards provider: `observability/grafana/provisioning/dashboards/dashboard.yml`
-- Dashboard JSON: `observability/grafana/dashboards/kanban-vision-api.json`
+Datasources provisionados:
 
-Provisioned datasources:
-
-- Prometheus (`uid: prometheus`)
-- Tempo (`uid: tempo`)
+| UID | Tipo |
+|---|---|
+| `prometheus` | Prometheus |
+| `tempo` | Grafana Tempo |
 
 ---
 
-## Tracing (Tempo + OTel)
+## Tracing (OTel Java Agent + Tempo)
 
-Tempo config:
+O Dockerfile inclui o OpenTelemetry Java Agent em stage dedicado:
 
-- `observability/tempo.yml`
-
-Local compose exports OTLP traces to Tempo with:
-
-- `OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317`
-- `OTEL_TRACES_EXPORTER=otlp`
-
-Docker image includes OpenTelemetry Java Agent and starts with:
-
-```text
--javaagent:/app/opentelemetry-javaagent.jar
+```dockerfile
+FROM eclipse-temurin:21-jre AS runtime
+COPY --from=otel-agent /app/opentelemetry-javaagent.jar /app/
+ENTRYPOINT ["java", "-javaagent:/app/opentelemetry-javaagent.jar", "-jar", "/app/app.jar"]
 ```
 
+O agente instrumenta automaticamente:
+- **Ktor (Netty)** — span por requisição HTTP
+- **JDBC / HikariCP** — span por query SQL
+- **Logback bridge** — injeta `traceId` e `spanId` no MDC automaticamente
+
+Variáveis de ambiente (compose / K8s ConfigMap):
+
+```
+OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
+OTEL_TRACES_EXPORTER=otlp
+OTEL_SERVICE_NAME=kanban-vision-api
+```
+
+### Span manual (SimulationRoutes)
+
+```kotlin
+withSpan("simulation.run_day") {
+    runDay.execute(command)
+}
+```
+
+Acesso ao Tempo via Grafana → Explore → Datasource: Tempo.
+
 ---
 
-## Structured Logs
+## Logs Estruturados
 
-Log format is controlled by `LOG_FORMAT`:
+Formato controlado por `LOG_FORMAT`:
 
-- `json` -> Logstash JSON encoder
-- any other value -> plain text pattern
+| Valor | Formato | Uso |
+|---|---|---|
+| `json` | Logstash JSON encoder | Produção (Loki, CloudWatch, Datadog) |
+| qualquer outro | Texto `%d [%thread] %-5level [rid=%X{requestId}] - %msg` | Desenvolvimento |
 
-Current MDC key propagated by API:
+### MDC keys propagadas pela API
 
-- `requestId`
+| Key | Origem |
+|---|---|
+| `requestId` | `Observability.kt` — reusado do header `X-Request-ID` ou gerado |
+| `simulationId` | `SimulationRoutes.kt` — injetado nos handlers de simulação |
+| `day` | `SimulationRoutes.kt` — injetado no handler de run day e snapshot |
+| `traceId` | OTel Java Agent — injetado automaticamente (visível no JSON) |
+| `spanId` | OTel Java Agent — injetado automaticamente (visível no JSON) |
 
-The API returns `X-Request-ID` in responses and reuses incoming value when provided.
+> **Nota:** No modo texto (desenvolvimento), apenas `requestId` aparece no pattern. `traceId` e `spanId` são visíveis somente no formato JSON ou no Grafana Tempo. Correção do pattern texto pendente (card no board: *fix: traceId/spanId no text appender do logback.xml*).
+
+O header `X-Request-ID` é retornado em todas as respostas e reutilizado quando enviado na requisição.

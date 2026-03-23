@@ -8,11 +8,11 @@ OpenAPI JSON: **http://localhost:8080/api.json**
 
 ## Base Paths
 
-- Public health endpoints: `/health/*`
-- Dev auth endpoint (only with `JWT_DEV_MODE=true`): `/auth/token`
-- Protected API endpoints: `/api/v1/*`
-
-All `/api/v1/*` routes require JWT Bearer token.
+| Tipo | Path | Auth |
+|---|---|---|
+| Health checks | `/health/*` | Não |
+| Dev auth | `/auth/token` | Não (apenas com `JWT_DEV_MODE=true`) |
+| API protegida | `/api/v1/*` | Sim — JWT Bearer |
 
 ```
 Authorization: Bearer <token>
@@ -20,13 +20,13 @@ Authorization: Bearer <token>
 
 ---
 
-## Authentication
+## Autenticação
 
-### Issue dev token (dev mode only)
+### Obter token de dev (somente `JWT_DEV_MODE=true`)
 
 `POST /auth/token`
 
-Request:
+**Request:**
 ```json
 {
   "subject": "dev-user",
@@ -34,10 +34,10 @@ Request:
 }
 ```
 
-Response:
+**Response `200`:**
 ```json
 {
-  "token": "eyJ..."
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
 
@@ -47,107 +47,96 @@ Response:
 
 ### Health
 
-| Method | Path | Auth | Description |
+| Método | Path | Auth | Descrição |
 |---|---|---|---|
-| `GET` | `/health` | No | Compatibility health endpoint |
-| `GET` | `/health/live` | No | Liveness probe |
-| `GET` | `/health/ready` | No | Readiness probe (checks DB) |
+| `GET` | `/health` | Não | Status geral da aplicação |
+| `GET` | `/health/live` | Não | Liveness probe — o processo está vivo? |
+| `GET` | `/health/ready` | Não | Readiness probe — DB acessível? |
 
-### Boards
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/boards` | Yes | Create board |
-| `GET` | `/api/v1/boards/{id}` | Yes | Get board by id |
-
-Request `POST /api/v1/boards`:
+**Response `/health/ready` (DB ok):**
 ```json
-{
-  "name": "My Board"
-}
+{ "status": "ready" }
 ```
 
-### Columns (compatibility)
+**Response `/health/ready` (DB indisponível): `503 Service Unavailable`**
 
-| Method | Path | Auth | Description |
+---
+
+### Simulations
+
+| Método | Path | Auth | Descrição |
 |---|---|---|---|
-| `POST` | `/api/v1/columns` | Yes | Create column (compatibility route) |
-| `GET` | `/api/v1/columns/{id}` | Yes | Get column by id |
-| `GET` | `/api/v1/boards/{boardId}/columns` | Yes | List board columns |
+| `POST` | `/api/v1/simulations` | Sim | Criar simulação |
+| `GET` | `/api/v1/simulations/{simulationId}` | Sim | Obter simulação pelo id |
+| `POST` | `/api/v1/simulations/{simulationId}/run` | Sim | Executar um dia de simulação |
+| `GET` | `/api/v1/simulations/{simulationId}/days/{day}/snapshot` | Sim | Obter snapshot de métricas de um dia |
 
-Request `POST /api/v1/columns`:
+---
+
+#### `POST /api/v1/simulations`
+
+Cria uma nova simulação Kanban para uma organização existente.
+
+**Request:**
 ```json
 {
-  "boardId": "board-uuid",
-  "name": "Development",
-  "requiredAbility": "DEVELOPER"
-}
-```
-
-### Steps (preferred)
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/steps` | Yes | Create step |
-| `GET` | `/api/v1/steps/{id}` | Yes | Get step by id |
-| `GET` | `/api/v1/boards/{boardId}/steps` | Yes | List board steps |
-
-Request `POST /api/v1/steps`:
-```json
-{
-  "boardId": "board-uuid",
-  "name": "Test",
-  "requiredAbility": "TESTER"
-}
-```
-
-### Cards
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/cards` | Yes | Create card |
-| `GET` | `/api/v1/cards/{id}` | Yes | Get card by id |
-| `PATCH` | `/api/v1/cards/{id}/move` | Yes | Move card |
-
-Request `POST /api/v1/cards`:
-```json
-{
-  "columnId": "step-or-column-uuid",
-  "title": "Fix login bug",
-  "description": "Optional"
-}
-```
-
-Request `PATCH /api/v1/cards/{id}/move`:
-```json
-{
-  "columnId": "target-step-or-column-uuid",
-  "position": 1
-}
-```
-
-### Scenarios
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/v1/scenarios` | Yes | Create scenario |
-| `GET` | `/api/v1/scenarios/{scenarioId}` | Yes | Get scenario |
-| `POST` | `/api/v1/scenarios/{scenarioId}/run` | Yes | Run one simulation day |
-| `GET` | `/api/v1/scenarios/{scenarioId}/days/{day}/snapshot` | Yes | Get day snapshot |
-| `GET` | `/api/v1/scenarios/{scenarioId}/days/{day}/movements` | Yes | Get day movements |
-| `GET` | `/api/v1/scenarios/{scenarioId}/metrics?fromDay={n}&toDay={m}` | Yes | Get metrics range |
-
-Request `POST /api/v1/scenarios`:
-```json
-{
-  "organizationId": "org-uuid",
+  "organizationId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
   "wipLimit": 3,
   "teamSize": 4,
   "seedValue": 42
 }
 ```
 
-Request `POST /api/v1/scenarios/{scenarioId}/run`:
+**Response `201 Created`:**
+```json
+{
+  "simulationId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+}
+```
+
+**Erros possíveis:**
+
+| Código | Situação |
+|---|---|
+| `400` | `wipLimit` ou `teamSize` inválidos |
+| `404` | `organizationId` não encontrado |
+| `500` | Erro de persistência |
+
+---
+
+#### `GET /api/v1/simulations/{simulationId}`
+
+Retorna a simulação e seu estado atual.
+
+**Response `200`:**
+```json
+{
+  "simulationId": "a1b2c3d4-...",
+  "organizationId": "3fa85f64-...",
+  "wipLimit": 3,
+  "teamSize": 4,
+  "seedValue": 42,
+  "state": {
+    "currentDay": 5,
+    "status": "RUNNING"
+  }
+}
+```
+
+**Erros possíveis:**
+
+| Código | Situação |
+|---|---|
+| `404` | Simulação não encontrada |
+| `500` | Erro de persistência |
+
+---
+
+#### `POST /api/v1/simulations/{simulationId}/run`
+
+Executa um dia de simulação aplicando as decisões fornecidas. O resultado é determinístico para o mesmo estado + decisões + seed.
+
+**Request:**
 ```json
 {
   "decisions": [
@@ -156,50 +145,126 @@ Request `POST /api/v1/scenarios/{scenarioId}/run`:
       "payload": {
         "cardId": "card-uuid"
       }
+    },
+    {
+      "type": "BLOCK_ITEM",
+      "payload": {
+        "cardId": "card-uuid",
+        "reason": "Waiting for review"
+      }
     }
   ]
 }
 ```
 
-Notes:
-- `run day` uses the `seedValue` defined when the scenario was created.
-- For same scenario state + same decisions + same seed, simulation output is deterministic.
+**Tipos de decisão disponíveis:**
+
+| Tipo | Descrição |
+|---|---|
+| `MOVE_ITEM` | Move um card para o próximo step |
+| `BLOCK_ITEM` | Bloqueia um card |
+| `UNBLOCK_ITEM` | Desbloqueia um card |
+| `ADD_ITEM` | Adiciona um card ao board |
+
+**Response `200`:**
+```json
+{
+  "simulationId": "a1b2c3d4-...",
+  "day": 6,
+  "metrics": {
+    "throughput": 2,
+    "wipCount": 3,
+    "blockedCount": 1,
+    "avgAgingDays": 4.5
+  },
+  "movements": [
+    {
+      "type": "MOVED",
+      "cardId": "card-uuid",
+      "day": 6,
+      "reason": "Worker completed effort"
+    }
+  ]
+}
+```
+
+**Erros possíveis:**
+
+| Código | Situação |
+|---|---|
+| `400` | Tipo de decisão inválido ou body malformado |
+| `404` | Simulação não encontrada |
+| `409` | Dia já executado (`DayAlreadyExecuted`) |
+| `500` | Erro de persistência |
 
 ---
 
-## Error Responses
+#### `GET /api/v1/simulations/{simulationId}/days/{day}/snapshot`
 
-Validation errors:
-```json
-{
-  "errors": ["Name must not be blank"],
-  "requestId": "req-uuid"
-}
-```
+Retorna o snapshot de métricas e movimentações de um dia específico.
 
-Domain/infrastructure errors:
-```json
-{
-  "error": "Board not found",
-  "requestId": "req-uuid"
-}
-```
+**Path params:**
+- `simulationId` — UUID da simulação
+- `day` — número inteiro ≥ 1
 
-Common statuses:
+**Response `200`:** mesma estrutura do `POST /run`.
 
-| HTTP | Meaning |
+**Erros possíveis:**
+
+| Código | Situação |
 |---|---|
-| `400` | Validation error / malformed payload |
-| `401` | Missing or invalid JWT |
-| `404` | Resource not found |
-| `409` | Day already executed |
-| `429` | Rate limit exceeded |
-| `500` | Internal persistence/server error |
+| `400` | `day` não é inteiro válido |
+| `404` | Simulação ou snapshot não encontrado |
+| `500` | Erro de persistência |
+
+---
+
+## Formato de Erro
+
+**Erro de validação (`400`):**
+```json
+{
+  "errors": ["wipLimit must be greater than 0", "teamSize must be greater than 0"],
+  "requestId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+**Erro de domínio / infraestrutura:**
+```json
+{
+  "error": "Simulation not found",
+  "requestId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+---
+
+## Status HTTP
+
+| Código | Significado |
+|---|---|
+| `200` | Sucesso |
+| `201` | Recurso criado |
+| `400` | Erro de validação / body malformado |
+| `401` | JWT ausente ou inválido |
+| `404` | Recurso não encontrado |
+| `409` | Conflito — dia já executado |
+| `429` | Rate limit excedido (100 req/min por IP) |
+| `500` | Erro interno de persistência |
 
 ---
 
 ## Rate Limiting
 
-Global rate limit: **100 requests/minute per client IP**.
+Global: **100 requisições/minuto por IP do cliente**.
 
-`X-Forwarded-For` is used when present.
+Usa `X-Forwarded-For` quando presente (proxy/load balancer).
+
+---
+
+## Headers
+
+| Header | Direção | Descrição |
+|---|---|---|
+| `Authorization: Bearer <token>` | Request | JWT obrigatório em rotas protegidas |
+| `X-Request-ID` | Request / Response | ID de correlação — gerado se ausente; retornado em toda resposta |

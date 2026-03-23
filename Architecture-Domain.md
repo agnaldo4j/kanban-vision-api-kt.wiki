@@ -3,10 +3,51 @@
 ## Responsabilidade
 
 O módulo `domain` concentra regras de negócio puras e invariantes do simulador Kanban.
+**Zero dependências de framework.** Este documento é a base oficial para evolução do modelo e da linguagem ubíqua do projeto.
 
-Este documento é a base oficial para evolução do modelo e da linguagem ubíqua do projeto.
+---
 
-## Modelo de Domínio (Completo)
+## Object References (OO Refs)
+
+A partir do PR #91, relações entre agregados usam **referências tipadas** em vez de `String` ids soltos. O arquivo `Refs.kt` define:
+
+```kotlin
+data class BoardRef(val id: String)
+data class StepRef(val id: String)
+data class SimulationRef(val id: String)
+data class ScenarioRef(val id: String)
+
+// Extension functions
+fun Board.toRef() = BoardRef(id)
+fun Step.toRef() = StepRef(id)
+fun Simulation.toRef() = SimulationRef(id)
+fun Scenario.toRef() = ScenarioRef(id)
+```
+
+`Step.board: BoardRef` e `Card.step: StepRef` garantem que o compilador detecte referências cruzadas incorretas em tempo de compilação.
+
+---
+
+## Board como Aggregate Root
+
+`Board` é o Aggregate Root do contexto de gestão Kanban (PR #73 — GAP-I):
+
+```kotlin
+Board.addStep(name, requiredAbility)   // valida unicidade de nome por board
+Board.addCard(step: StepRef, title, description)  // valida que step pertence ao board
+```
+
+Use cases devem **hidratar** o board antes de chamar estes métodos:
+```kotlin
+// Padrão obrigatório em use cases
+val steps = stepRepository.findByBoardId(boardId)
+val hydratedBoard = board.copy(steps = steps)
+hydratedBoard.addStep(name, ability) // invariante verificada
+```
+
+---
+
+## Modelo de Domínio
 
 ```mermaid
 classDiagram
@@ -50,6 +91,7 @@ class Worker {
   +name: String
   +abilities: Set~Ability~
   +audit: Audit
+  +generateDailyCapacities(random) Map
 }
 
 class Ability {
@@ -64,88 +106,71 @@ class Board {
   +name: String
   +steps: List~Step~
   +audit: Audit
+  +addStep(name, ability) Either~DomainError, Board~
+  +addCard(step, title, desc) Either~DomainError, Board~
 }
 
 class Step {
   +id: String
-  +boardId: String
+  +board: BoardRef
   +name: String
   +position: Int
   +requiredAbility: AbilityName
+  +cards: List~Card~
   +workers: List~Worker~
   +audit: Audit
+  +assignWorker(worker) Step
+  +executeCard(worker, card, caps) ExecutionResult
 }
 
 class Card {
   +id: String
-  +stepId: String
+  +step: StepRef
   +title: String
   +description: String
   +position: Int
   +serviceClass: ServiceClass
   +state: CardState
+  +agingDays: Int
   +analysisEffort: Int
   +developmentEffort: Int
   +testEffort: Int
   +deployEffort: Int
-  +remainingAnalysisEffort: Int
-  +remainingDevelopmentEffort: Int
-  +remainingTestEffort: Int
-  +remainingDeployEffort: Int
-  +agingDays: Int
   +audit: Audit
+  +advance() Card
+  +block() Card
+  +moveTo(step, pos) Card
+  +consumeEffort(ability, pts) Card
+  +incrementAge() Card
 }
 
 class Simulation {
   +id: String
-  +name: String
-  +currentDay: SimulationDay
-  +status: SimulationStatus
   +organization: Organization
   +scenario: Scenario
+  +currentDay: SimulationDay
+  +status: SimulationStatus
   +audit: Audit
 }
 
 class Scenario {
   +id: String
-  +name: String
-  +rules: ScenarioRules
+  +simulation: SimulationRef
   +board: Board
+  +rules: ScenarioRules
   +decisions: List~Decision~
   +history: List~DailySnapshot~
   +audit: Audit
 }
 
 class ScenarioRules {
-  +id: String
-  +policySet: PolicySet
   +wipLimit: Int
   +teamSize: Int
   +seedValue: Long
-  +audit: Audit
-}
-
-class PolicySet {
-  +id: String
-  +wipLimit: Int
-  +audit: Audit
-}
-
-class SimulationDay {
-  +value: Int
-}
-
-class Decision {
-  +id: String
-  +type: DecisionType
-  +payload: Map~String,String~
-  +audit: Audit
 }
 
 class DailySnapshot {
   +id: String
-  +simulationId: String
-  +scenarioId: String
   +day: SimulationDay
   +metrics: FlowMetrics
   +movements: List~Movement~
@@ -153,12 +178,10 @@ class DailySnapshot {
 }
 
 class FlowMetrics {
-  +id: String
   +throughput: Int
   +wipCount: Int
   +blockedCount: Int
   +avgAgingDays: Double
-  +audit: Audit
 }
 
 class Movement {
@@ -167,7 +190,6 @@ class Movement {
   +cardId: String
   +day: SimulationDay
   +reason: String
-  +audit: Audit
 }
 
 class AbilityName {
@@ -195,9 +217,10 @@ class CardState {
 
 class ServiceClass {
   <<enumeration>>
-  STANDARD
-  FIXED_DATE
   EXPEDITE
+  STANDARD
+  DATE_DRIVEN
+  INTANGIBLE
 }
 
 class DecisionType {
@@ -234,115 +257,97 @@ Step ..|> Domain
 Card ..|> Domain
 Simulation ..|> Domain
 Scenario ..|> Domain
-ScenarioRules ..|> Domain
-PolicySet ..|> Domain
-Decision ..|> Domain
 DailySnapshot ..|> Domain
-FlowMetrics ..|> Domain
 Movement ..|> Domain
 
-Organization "1" --> "many" Tribe
-Tribe "1" --> "many" Squad
-Squad "1" --> "many" Worker
-Worker "1" --> "many" Ability
+Organization "1" --> "*" Tribe
+Tribe "1" --> "*" Squad
+Squad "1" --> "*" Worker
+Worker "1" --> "*" Ability
 
-Organization "1" --> "many" Simulation
+Simulation "1" --> "1" Organization
 Simulation "1" --> "1" Scenario
 Scenario "1" --> "1" ScenarioRules
 Scenario "1" --> "1" Board
-Scenario "1" --> "many" Decision
-Board "1" --> "many" Step
-Step "1" --> "many" Card
-Step "1" --> "many" Worker
+Board "1" --> "*" Step
+Step "1" --> "*" Card
+Step "1" --> "*" Worker
 
-Simulation "1" --> "many" DailySnapshot
-Scenario "1" --> "many" DailySnapshot
-DailySnapshot "1" --> "many" Movement
+Simulation "1" --> "*" DailySnapshot
 DailySnapshot "1" --> "1" FlowMetrics
+DailySnapshot "1" --> "*" Movement
 
-ScenarioRules "1" --> "1" PolicySet
-Simulation --> SimulationDay
 Simulation --> SimulationStatus
-DailySnapshot --> SimulationDay
-Decision --> DecisionType
-Movement --> MovementType
 Card --> CardState
 Card --> ServiceClass
 Ability --> AbilityName
 Ability --> Seniority
 ```
 
+---
+
+## Máquina de Estados — Card
+
+```mermaid
+stateDiagram-v2
+    [*] --> TODO : criado
+    TODO --> IN_PROGRESS : advance() — WIP limit ok
+    IN_PROGRESS --> BLOCKED : block()
+    BLOCKED --> IN_PROGRESS : advance()
+    IN_PROGRESS --> DONE : advance() [esforço concluído]
+    DONE --> [*]
+```
+
+---
+
+## SimulationEngine
+
+`SimulationEngine` é um `object` puro e determinístico (sem estado, sem side effects):
+
+```
+SimulationEngine.runDay(simulation, decisions, seed) → SimulationResult
+```
+
+**Fluxo de execução por dia:**
+1. Aplicar decisões do usuário (`MOVE_ITEM`, `BLOCK_ITEM`, `UNBLOCK_ITEM`, `ADD_ITEM`)
+2. Auto-avançar cards `TODO` respeitando WIP limit
+3. Executar workers por step (order: posição do step → id do worker)
+4. Envelhecer cards não-DONE (`incrementAge`)
+5. Calcular `FlowMetrics` (throughput, WIP, blocked, aging)
+6. Gerar `DailySnapshot` com movimentos e métricas
+7. Retornar `SimulationResult` (simulation atualizada + snapshot)
+
+Porta de abstração em `usecases/`: `SimulationEnginePort` — implementada por `DefaultSimulationEngine`.
+
+---
+
 ## Regras de Negócio
 
-### 1) Estrutura organizacional
+### Estrutura organizacional
+1. `Organization` contém `tribes → squads → workers`.
+2. Todo worker tem ao menos uma `Ability` com `Seniority`.
+3. Worker com `TESTER` deve também ter `DEPLOYER` (regra de domínio).
 
-1. `Organization` é a raiz do contexto organizacional e pode possuir várias `Simulation`.
-2. `Organization` contém `tribes`.
-3. Cada `Tribe` contém `squads`.
-4. Cada `Squad` contém `workers`.
+### Board e fluxo
+1. `Board.addStep()` — valida unicidade de nome por board.
+2. `Board.addCard()` — valida que `StepRef` pertence ao board.
+3. `Step.assignWorker()` — valida que worker tem `requiredAbility`.
+4. Cards avançam somente após completar esforço remanescente do step atual.
 
-### 2) Modelo de simulação
+### Classes de serviço (Burrows — Kanban From the Inside)
+| Classe | Prioridade | Comportamento |
+|--------|-----------|---------------|
+| `EXPEDITE` | Máxima | Bypassa WIP limit |
+| `DATE_DRIVEN` | Alta | Urgência cresce com aproximação do prazo _(GAP-X pendente)_ |
+| `STANDARD` | Normal | Ordem FIFO padrão |
+| `INTANGIBLE` | Baixa | Tech debt, melhorias de DX _(GAP-X pendente)_ |
 
-1. `Simulation` é a entidade que representa a execução de uma simulação no tempo.
-2. `Simulation` deve possuir `SimulationStatus` obrigatório.
-3. `Simulation` deve possuir `currentDay` obrigatório.
-4. `Simulation` referencia exatamente um `Scenario`.
-5. `Scenario` representa o contexto de regras e configuração da simulação.
-6. `Scenario` contém `ScenarioRules`.
-7. `Scenario` contém exatamente um `Board`.
-8. `Scenario` contém `decisions` (decisões de simulação).
-9. `Scenario` mantém `history` com snapshots diários executados.
+### Identidade e auditabilidade
+- Todo objeto implementa `Domain`: `id: String` (UUID) + `audit: Audit`.
+- Referências entre agregados via **OO Refs** (`BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef`).
 
-### 3) Regras do board e fluxo
-
-1. `Board` é composto por `Step`.
-2. Cada `Step` possui `requiredAbility` definida no momento de criação.
-3. Cada `Card` pertence a um `Step` (`stepId`).
-4. Cada `Step` contém os `workers` atualmente alocados para executar naquele passo.
-
-### 4) Alocação de workers em step
-
-1. Um `Worker` só pode ser alocado em `Step` cuja `requiredAbility` esteja presente nas `abilities` do worker.
-2. Um `Step` não pode aceitar alocação de worker com ability incompatível.
-3. Um `Worker` só pode trabalhar em um `Step` por vez durante a rodada (dia) de simulação.
-4. O sistema deve impedir estado inválido na origem, não apenas detectar depois.
-
-### 5) Habilidades e senioridade
-
-1. `AbilityName` oficiais: `PRODUCT_MANAGER`, `DEVELOPER`, `TESTER`, `DEPLOYER`.
-2. `Seniority` oficiais: `JR`, `PL`, `SR`.
-3. Worker com ability `TESTER` deve também possuir ability `DEPLOYER` por regra de domínio.
-4. Evoluções futuras de treinamento/contratação devem respeitar invariantes já existentes.
-
-### 6) Regras de execução de card
-
-1. `Card` deve ser criado com esforço por habilidade (`analysis`, `development`, `test`, `deploy`).
-2. `Card` possui esforço remanescente para cada habilidade.
-3. Um card só pode avançar de step quando o esforço remanescente exigido para o step atual for concluído.
-4. `DEPLOYER` exige ability para executar, mas capacidade operacional é tratada como execução máxima no passo de deploy, conforme regra já acordada.
-5. Workers recebem capacidade diária variável por rodada; isso pode impedir conclusão total do card no mesmo dia.
-
-### 7) Rastreabilidade temporal e histórico
-
-1. Cada execução diária gera `DailySnapshot` com métricas e movimentos.
-2. `DailySnapshot` deve referenciar `simulationId`, `scenarioId` e `day`.
-3. `Scenario.history` representa histórico passo a passo dos dias simulados.
-4. Histórico é parte do domínio (não apenas concern técnico de persistência).
-
-### 8) Identidade e auditabilidade
-
-1. Todo objeto de domínio deve implementar `Domain`.
-2. Todo objeto de domínio deve ter `id: String` (UUID).
-3. Todo objeto de domínio deve ter `audit: Audit`.
-4. `Audit` deve permitir rastrear criação, atualização e exclusão lógica quando aplicável.
-
-### 9) Princípios de modelagem adotados
-
-1. O domínio deve refletir linguagem de negócio, não modelo relacional.
-2. Referências entre agregados devem priorizar objeto de domínio no core model.
-3. Persistência é detalhe de infraestrutura e não deve ditar o desenho das entidades de domínio.
-4. O modelo acima é a baseline obrigatória para próximas iterações.
+---
 
 ## Observação de Evolução
 
-A evolução para múltiplos boards por simulação (por exemplo, upstream/downstream) é permitida no futuro, desde que mantenha coerência com este documento e sem quebrar a linguagem ubíqua definida.
+A evolução para múltiplos boards por simulação é permitida no futuro, desde que mantenha coerência com este documento e sem quebrar a linguagem ubíqua definida.

@@ -8,67 +8,74 @@
 # API + PostgreSQL + Tempo + Prometheus + Grafana
 GRAFANA_ADMIN_PASSWORD=admin docker compose up --build
 
-# Enable dev auth endpoint (/auth/token)
+# Com dev auth habilitado (POST /auth/token)
 JWT_DEV_MODE=true GRAFANA_ADMIN_PASSWORD=admin docker compose up --build
 ```
 
-### Build API image only
+### Build da imagem apenas
 
 ```bash
 ./gradlew :http_api:buildFatJar
+docker build -t kanban-vision-api .
 ```
 
-Dockerfile highlights:
+### Dockerfile highlights
 
-- Multi-stage build (JDK 21 build stage + JRE 21 runtime stage)
-- OTel Java agent downloaded in dedicated stage
-- Runtime entrypoint includes `-javaagent:/app/opentelemetry-javaagent.jar`
+- Multi-stage build: `eclipse-temurin:21-jdk` (build) → `eclipse-temurin:21-jre` (runtime)
+- Stage `otel-agent`: download do OpenTelemetry Java Agent
+- Entrypoint inclui `-javaagent:/app/opentelemetry-javaagent.jar`
+- Imagem mínima: sem shell desnecessário
 
 ---
 
 ## Container Registry
 
-Published image:
+Imagem publicada: `ghcr.io/agnaldo4j/kanban-vision-api-kt`
 
-- `ghcr.io/agnaldo4j/kanban-vision-api-kt`
-
-Tag behavior from CI:
-
-| Trigger | Result |
+| Trigger CI | Tags geradas |
 |---|---|
-| Pull Request | Build only (no push) |
-| Push to `main` | Push `sha-<short>` and `latest` |
-| Tag `v*.*.*` | Push `sha-<short>`, `v<version>`, `latest` |
+| Pull Request | Build only — sem push |
+| Push para `main` | `sha-<short>` + `latest` |
+| Tag `v*.*.*` | `sha-<short>` + `v<version>` + `latest` |
 
 ---
 
 ## Kubernetes
 
-Manifests in `k8s/`:
+Manifests em `k8s/`:
 
-| File | Purpose |
+| Arquivo | Propósito |
 |---|---|
-| `00-namespace.yml` | Namespace |
-| `01-configmap.yml` | Non-secret configuration |
-| `02-secret.template.yml` | Secret template |
-| `03-deployment.yml` | App deployment |
+| `00-namespace.yml` | Namespace `kanban-vision` |
+| `01-configmap.yml` | Configuração não-sensível (OTel, app settings) |
+| `02-secret.template.yml` | Template para secrets (DB, JWT) |
+| `03-deployment.yml` | Deployment da aplicação |
 | `04-service.yml` | ClusterIP service |
 | `05-ingress.yml` | Ingress |
-| `06-hpa.yml` | Horizontal Pod Autoscaler |
-| `07-pdb.yml` | Pod Disruption Budget |
-| `kustomization.yaml` | Resource composition + secretGenerator + image tag |
+| `06-hpa.yml` | HorizontalPodAutoscaler |
+| `07-pdb.yml` | PodDisruptionBudget |
+| `kustomization.yaml` | Composição + secretGenerator + image tag |
 
-Deploy example:
+### Probes configuradas
+
+| Probe | Path | Notas |
+|---|---|---|
+| `livenessProbe` | `GET /health/live` | ✅ configurado |
+| `readinessProbe` | `GET /health/ready` | ✅ configurado (verifica DB) |
+| `startupProbe` | — | ⚠️ **pendente** — card no board: *fix: startupProbe no k8s/03-deployment.yml* |
+
+### Deploy
 
 ```bash
+# Criar arquivo de secrets (não commitar)
+cp k8s/secrets.env.example k8s/secrets.env
+# editar k8s/secrets.env com valores reais
+
 kubectl apply -k k8s/
 kubectl rollout status deployment/kanban-vision-api -n kanban-vision
 ```
 
-Notes:
-
-- `kustomization.yaml` uses `secretGenerator` with `k8s/secrets.env`.
-- After secret changes, restart deployment rollout.
+> Após mudanças em secrets, reiniciar o rollout do deployment.
 
 ---
 
@@ -76,45 +83,51 @@ Notes:
 
 Workflow: `.github/workflows/ci.yml`
 
-### Job: `Quality Gates`
+### Job: Quality Gates
 
-Main steps:
+```mermaid
+flowchart LR
+    Push[Push / PR] --> Setup[Setup Java 21]
+    Setup --> Test[./gradlew testAll\nDetekt + KtLint + JaCoCo + testes]
+    Test --> Upload[Upload artefatos\ntests · detekt · jacoco]
+    Upload --> Comment[PR comments\nDetekt summary · JaCoCo diff]
+    Comment --> Codecov[Upload Codecov]
+```
 
-1. Setup Java 21
-2. `./gradlew testAll`
-3. Upload reports (tests, Detekt, JaCoCo)
-4. Publish PR comments (tests, Detekt, JaCoCo)
-5. Upload coverage to Codecov
+### Job: Build & Push Image
 
-### Job: `Build & Push Image`
+Executa após Quality Gates:
 
-Runs after quality job:
-
-- PR: Docker build only
-- `main`/tags: Docker build and push to GHCR
+```mermaid
+flowchart LR
+    QG[Quality Gates ✅] --> Build[Docker build]
+    Build -->|PR| NoPush[Sem push\nvalida Dockerfile]
+    Build -->|main push| Push[Push GHCR\nsha-short + latest]
+    Build -->|tag v*| PushTag[Push GHCR\nsha-short + version + latest]
+```
 
 ---
 
 ## Environment Variables
 
-| Variable | Required | Description |
+| Variável | Obrigatória | Descrição |
 |---|---|---|
-| `PORT` | No | HTTP port (default 8080) |
-| `DATABASE_URL` | Yes | JDBC URL |
-| `DATABASE_USER` | Yes | DB user |
-| `DATABASE_PASSWORD` | Yes | DB password |
-| `JWT_SECRET` | Yes | JWT signing secret |
-| `JWT_ISSUER` | No | JWT issuer |
-| `JWT_AUDIENCE` | No | JWT audience |
-| `JWT_TTL_MS` | No | JWT expiration time in ms |
-| `JWT_DEV_MODE` | No | Enables `/auth/token` |
-| `LOG_FORMAT` | No | `json` or text output |
-| `GRAFANA_ADMIN_USER` | No | Grafana admin user |
-| `GRAFANA_ADMIN_PASSWORD` | Yes (compose) | Grafana admin password |
-| `OTEL_SERVICE_NAME` | No | OTel service name |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | OTLP endpoint |
-| `OTEL_EXPORTER_OTLP_PROTOCOL` | No | OTLP protocol |
-| `OTEL_RESOURCE_ATTRIBUTES` | No | Resource attributes |
-| `OTEL_LOGS_EXPORTER` | No | Logs exporter |
-| `OTEL_METRICS_EXPORTER` | No | Metrics exporter |
-| `OTEL_TRACES_EXPORTER` | No | Traces exporter |
+| `PORT` | Não | Porta HTTP (default 8080) |
+| `DATABASE_URL` | Sim | JDBC URL do PostgreSQL |
+| `DATABASE_USER` | Sim | Usuário do banco |
+| `DATABASE_PASSWORD` | Sim | Senha do banco |
+| `JWT_SECRET` | Sim | Segredo para assinatura JWT |
+| `JWT_ISSUER` | Não | Issuer do JWT |
+| `JWT_AUDIENCE` | Não | Audience do JWT |
+| `JWT_TTL_MS` | Não | Tempo de expiração do JWT em ms |
+| `JWT_DEV_MODE` | Não | `true` habilita `POST /auth/token` |
+| `LOG_FORMAT` | Não | `json` para produção; texto em dev |
+| `GRAFANA_ADMIN_USER` | Não | Usuário admin Grafana |
+| `GRAFANA_ADMIN_PASSWORD` | Sim (compose) | Senha admin Grafana |
+| `OTEL_SERVICE_NAME` | Não | Nome do serviço no OTel |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Não | Endpoint OTLP (ex.: `http://tempo:4317`) |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | Não | Protocolo OTLP (`grpc` ou `http/protobuf`) |
+| `OTEL_RESOURCE_ATTRIBUTES` | Não | Atributos de resource OTel |
+| `OTEL_LOGS_EXPORTER` | Não | Exporter de logs OTel |
+| `OTEL_METRICS_EXPORTER` | Não | Exporter de métricas OTel |
+| `OTEL_TRACES_EXPORTER` | Não | Exporter de traces OTel (`otlp`) |

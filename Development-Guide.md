@@ -4,9 +4,9 @@
 
 | Tool | Version | Notes |
 |---|---|---|
-| Java | 21 (Temurin) | Required by Gradle 8.13 |
-| Docker | 20+ | Required for local full stack |
-| Gradle | Wrapper (`./gradlew`) | Do not rely on global Gradle |
+| Java | 21 (Temurin) | Obrigatório — Gradle 8.13 é incompatível com JDKs mais novos |
+| Docker | 20+ | Para full stack local |
+| Gradle | Wrapper (`./gradlew`) | Não usar Gradle global |
 
 ---
 
@@ -16,124 +16,135 @@
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
-export ORG_GRADLE_PROJECT_org_gradle_java_home="$JAVA_HOME"
+# ou via gradle.properties:
+# org.gradle.java.home=/path/to/java21
 ```
 
-### 2. Run full stack
+### 2. Run full stack (recomendado)
 
 ```bash
 # API + PostgreSQL + Tempo + Prometheus + Grafana
 GRAFANA_ADMIN_PASSWORD=admin docker compose up --build
 
-# Enable dev auth endpoint (/auth/token)
+# Com dev auth habilitado (POST /auth/token)
 JWT_DEV_MODE=true GRAFANA_ADMIN_PASSWORD=admin docker compose up --build
 ```
 
-Services:
+Serviços disponíveis:
 
-| Service | URL |
+| Serviço | URL |
 |---|---|
 | API | http://localhost:8080 |
 | Swagger UI | http://localhost:8080/swagger |
-| Metrics | http://localhost:8080/metrics |
+| Métricas | http://localhost:8080/metrics |
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3000 |
 | Tempo API | http://localhost:3200 |
 
-### 3. Run API without Docker
+### 3. Rodar API sem Docker
 
 ```bash
 JWT_DEV_MODE=true ./gradlew :http_api:run
 ```
 
-Requires a running PostgreSQL and proper `DATABASE_*` env vars.
+Requer PostgreSQL em execução com as variáveis `DATABASE_*` configuradas.
 
 ---
 
-## Build and Test Commands
+## Build e Teste
 
 ```bash
-./gradlew testAll
-./gradlew :domain:test
-./gradlew :usecases:test
-./gradlew :sql_persistence:test
-./gradlew :http_api:test
-./gradlew :http_api:buildFatJar
-./gradlew ktlintFormat
+./gradlew testAll                                     # todos os testes + quality gates
+./gradlew :domain:test                                # apenas módulo domain
+./gradlew :usecases:test                              # apenas módulo usecases
+./gradlew :sql_persistence:test                       # apenas módulo sql_persistence
+./gradlew :http_api:test                              # apenas módulo http_api
+./gradlew :domain:test --tests "*.BoardTest"          # classe específica
+./gradlew :http_api:buildFatJar                       # gera fat JAR
+./gradlew ktlintFormat                                # auto-fix de formatação
 ```
 
 ---
 
-## Testing Strategy
+## Estratégia de Testes
 
-| Layer | Approach |
+| Módulo | Abordagem |
 |---|---|
-| `domain` | Unit tests (pure Kotlin) |
-| `usecases` | Unit tests with mocked ports |
-| `sql_persistence` | Integration tests with Embedded PostgreSQL |
-| `http_api` | Ktor `testApplication` with Koin wiring |
+| `domain` | Testes unitários puros (sem mocks, sem framework) |
+| `usecases` | Testes unitários com portas mockadas (MockK) |
+| `sql_persistence` | Testes de integração com PostgreSQL embarcado (zonky) |
+| `http_api` | Ktor `testApplication` com wiring Koin completo |
 
-Quality gate:
-
-- JaCoCo minimum coverage: **95% per module**.
-- `testAll` must be green before opening PR.
+Quality gate: **JaCoCo ≥ 95% por módulo**. Nunca reduzir thresholds para passar PRs.
 
 ---
 
 ## Quality Gates
 
-Enforced by CI and `./gradlew testAll`:
+Executados por CI e por `./gradlew testAll`:
 
-- Detekt (`warningsAsErrors=true`)
-- KtLint
-- JaCoCo coverage verification
-- Module tests + integration tests
+- **Detekt** (`warningsAsErrors=true`) — zero violações
+- **KtLint** — zero erros de formatação
+- **JaCoCo** — ≥ 95% de cobertura de instruções por módulo
+- **Testes** — todos os testes passando
 
-Do not lower thresholds to pass PRs.
+Thresholds e configurações de qualidade **nunca são editados** para facilitar aprovação.
 
 ---
 
 ## Common Pitfalls
 
-### Column vs Step naming (transitional)
+### Board hydration em use cases
 
-The project keeps compatibility contracts (`ColumnRepository`, `columnId`) while domain/persistence already use `Step` and `step_id` internally.
+`BoardRepository.findById()` retorna board sem steps/cards carregados.
+Use cases devem buscar steps e cards e hidratar antes de chamar métodos do Aggregate Root:
 
-### Board hydration in use cases
+```kotlin
+// Padrão obrigatório
+val steps = stepRepository.findByBoardId(boardId)
+val hydratedBoard = board.copy(steps = steps)
+hydratedBoard.addStep(name, ability) // invariante verificada
+```
 
-`BoardRepository.findById()` returns board without loaded step cards.
-Use cases must fetch steps/cards and hydrate before aggregate operations that rely on list state.
+### `raise()` dentro de `either {}`
 
-### Simulation context consistency
+`raise()` é membro de `Raise<E>` — disponível implicitamente dentro do DSL.
+**Não** importar `arrow.core.raise.raise` — não é função top-level.
 
-`RunDayUseCase` validates `SimulationState.context` against `Scenario` (`organizationId`/`boardId`) and assignment integrity:
-- `workerAssignments` must reference known workers/steps in context.
-- assigned `Step` must belong to the same `boardId` in context.
-- assigned `Worker` must have the `Step.requiredAbility`.
+```kotlin
+// Correto
+either {
+    ensure(name.isNotBlank()) { DomainError.ValidationError("Name required") }
+}
 
-If state JSON is manually changed or corrupted, `run day` returns validation error.
+// Errado — causa erro de compilação
+import arrow.core.raise.raise
+```
 
-### Simulation determinism
+### JWT dev endpoint ausente
 
-`SimulationEngine.runDay` remains deterministic for same inputs:
-- auto-advance ordering is seed-based.
-- assigned-worker daily capacities are generated from a stable seed derived from simulation seed + day + workerId + stepId.
+`POST /auth/token` só existe com `JWT_DEV_MODE=true`. Nunca habilitado em produção.
 
-### JWT dev endpoint missing
+### Determinismo da simulação
 
-`POST /auth/token` is available only with `JWT_DEV_MODE=true`.
+`SimulationEngine.runDay` é determinístico para os mesmos inputs:
+- Ordenação de auto-advance é seed-based.
+- Capacidades diárias dos workers derivadas de seed estável: `simulationSeed + day + workerId + stepId`.
+- Mesmo estado + mesmas decisões + mesmo seed = output idêntico.
 
-### Java version mismatch
+### Versão do Java
 
-Build issues often come from running Gradle with Java != 21.
+Erros de build geralmente são causados por Java ≠ 21. Verificar com `java -version`.
 
 ---
 
 ## Troubleshooting
 
-| Symptom | Cause | Fix |
+| Sintoma | Causa | Solução |
 |---|---|---|
-| Auth always returns 401 | Invalid/missing JWT | Use dev token in local mode or valid production token |
-| `/health/ready` returns 503 | DB unavailable | Verify `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` |
-| KtLint failures | Formatting drift | Run `./gradlew ktlintFormat` |
-| Coverage gate fails | Missing tests | Add tests; do not lower thresholds |
+| `401 Unauthorized` | JWT ausente ou inválido | Usar dev token ou token válido de produção |
+| `/health/ready` retorna `503` | DB indisponível | Verificar `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` |
+| Falhas KtLint | Drift de formatação | Executar `./gradlew ktlintFormat` |
+| Coverage gate falha | Testes insuficientes | Adicionar testes; não reduzir threshold |
+| Falha de build Gradle | Java ≠ 21 | Configurar `JAVA_HOME` para Java 21 |
+| Detekt violation | Novo código viola regra | Corrigir código — nunca editar `detekt.yml` |
