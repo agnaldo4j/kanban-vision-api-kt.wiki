@@ -5,8 +5,9 @@
 | Tool | Version | Notes |
 |---|---|---|
 | Java | 21 (Temurin) | Obrigatório — Gradle 8.13 é incompatível com JDKs mais novos |
+| Kotlin | 2.3.0 | Via Gradle wrapper — não instalar separado |
 | Docker | 20+ | Para full stack local |
-| Gradle | Wrapper (`./gradlew`) | Não usar Gradle global |
+| Gradle | 8.13 (Wrapper `./gradlew`) | Não usar Gradle global |
 
 ---
 
@@ -62,6 +63,11 @@ Requer PostgreSQL em execução com as variáveis `DATABASE_*` configuradas.
 ./gradlew :domain:test --tests "*.BoardTest"          # classe específica
 ./gradlew :http_api:buildFatJar                       # gera fat JAR
 ./gradlew ktlintFormat                                # auto-fix de formatação
+
+# Mutation testing (opt-in — lento, não faz parte do testAll)
+./gradlew :domain:pitest                              # PITest no SimulationEngine
+./gradlew pitestAll                                   # PITest em todos os módulos
+# Relatório: domain/build/reports/pitest/index.html
 ```
 
 ---
@@ -75,7 +81,7 @@ Requer PostgreSQL em execução com as variáveis `DATABASE_*` configuradas.
 | `sql_persistence` | Testes de integração com PostgreSQL embarcado (zonky) |
 | `http_api` | Ktor `testApplication` com wiring Koin completo |
 
-Quality gate: **JaCoCo ≥ 95% por módulo**. Nunca reduzir thresholds para passar PRs.
+Quality gate: **JaCoCo ≥ 96% por módulo**. Nunca reduzir thresholds para passar PRs.
 
 ---
 
@@ -85,8 +91,9 @@ Executados por CI e por `./gradlew testAll`:
 
 - **Detekt** (`warningsAsErrors=true`) — zero violações
 - **KtLint** — zero erros de formatação
-- **JaCoCo** — ≥ 95% de cobertura de instruções por módulo
+- **JaCoCo** — ≥ 96% de cobertura de instruções por módulo
 - **Testes** — todos os testes passando
+- **PITest** — mutation testing no `domain/` (opt-in via `./gradlew :domain:pitest`, threshold 35% como baseline)
 
 Thresholds e configurações de qualidade **nunca são editados** para facilitar aprovação.
 

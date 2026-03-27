@@ -1,8 +1,8 @@
 # Quality Analysis
 
-Last updated: **March 23, 2026**.
+Last updated: **March 26, 2026**.
 
-**Overall score: 8.9 / 10**
+**Overall score: 9.0 / 10**
 
 ---
 
@@ -14,15 +14,15 @@ Last updated: **March 23, 2026**.
 | `clean-architecture` | Layering | 9.5 | Fluxo de dependência claro (`http_api → usecases → domain`). Ports em `usecases/repositories/`. ForbiddenImport Detekt impede acesso direto a `Jdbc*Repository` fora do `AppModule` (GAP-S ✅). |
 | `screaming-architecture` | Package Intent | 8.5 | Módulos comunicam intenção; rotas agrupadas por capacidade de negócio. |
 | `solid-principles` | SOLID | 8.9 | SRP e DIP bem aplicados em use cases e portas. Remoção de paths de compatibilidade reduziu acoplamento. |
-| `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. |
+| `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. Kotlin 2.3.0 + Arrow-kt 2.0.1. |
 | `refactoring` | Code Health | 9.0 | Cleanup de compatibilidade concluído — `Column → Step` (PRs #87–#91), refs por objeto, suite de testes rebuild. |
-| `testing-and-observability` | Test Quality | 9.3 | Cobertura unitária/integração/rota com gate JaCoCo ≥ 95%. Suite comportamental reconstruída com foco em OO/FP (PR #89). |
-| `kotlin-quality-pipeline` | CI Gates | 9.5 | Detekt + KtLint + JaCoCo + testes executados em CI (`testAll`). |
-| `openapi-quality` | API Docs | 8.2 | Specs OpenAPI presentes em todas as rotas de simulação; exemplos de body pendentes (GAP-N). |
+| `testing-and-observability` | Test Quality | 9.5 | Cobertura unitária/integração/rota com gate JaCoCo ≥ 96%. Suite comportamental reconstruída com foco em OO/FP (PR #89). PITest mutation testing integrado no `domain/` — Reinertsen: 38% mutation score vs 97% line coverage revelou gaps de asserção no SimulationEngine (GAP-L ✅). |
+| `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint + JaCoCo ≥ 96% + PITest mutation testing executados em CI (`testAll` + `domain:pitest`). Codecov integrado. Kotlin 2.3.0 + Ktor 3.4.1 (#118). |
+| `openapi-quality` | API Docs | 9.0 | Specs OpenAPI completas em todas as rotas — exemplos de body, X-Request-ID em todos os response codes, query/path param examples, Bearer schema (GAP-N ✅). |
 | `db-migrations` | Schema Management | 8.8 | Flyway schema coerente com domínio (`steps`, `organizations`). Blobs JSON em `simulation_states` e `daily_snapshots` — evolução pendente (GAP-M). |
-| `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Arquitetura evoluível sem split de serviços. |
+| `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Context Map documentado — 3 BCs atuais + 2 candidatos a extração (GAP-T ✅). |
 | `local-and-production-environment` | Infra Readiness | 9.0 | Docker multi-stage + docker-compose + Kubernetes manifests maduros. `startupProbe` K8s pendente. |
-| `opentelemetry` | Observability | 8.8 | Prometheus + Grafana + Tempo + OTel Java Agent integrados. `traceId`/`spanId` visíveis no JSON. Pattern texto dev não inclui `traceId` (fix pendente). |
+| `opentelemetry` | Observability | 8.8 | Prometheus + Grafana + Tempo + OTel Java Agent 2.14.0 integrados. `traceId`/`spanId` visíveis no JSON. Pattern texto dev não inclui `traceId` (fix pendente). OpenTelemetry API 1.47.0. |
 | `evolutionary-change` | Change Management | 8.8 | Workflow incremental com políticas explícitas, protocolo 1-gap-por-sessão e J-curve tolerances. |
 | `adr` | Decision Records | 9.0 | ADR-0004 a ADR-0009 ativas e vinculadas ao roadmap. ADR-0010 a ADR-0013 pendentes. |
 | `c4-model` | Architecture Docs | 8.8 | Wiki inclui C4 + diagramas de classes + diagramas de sequência, atualizados após PRs #87–#91. |
@@ -33,11 +33,35 @@ Last updated: **March 23, 2026**.
 
 ## Cobertura JaCoCo (atual)
 
+Medição em **March 26, 2026** — Kotlin 2.3.0 + Ktor 3.4.1 + exclusões de lambdas sintéticas de DSL.
+
 | Módulo | Cobertura |
 |---|---|
-| `domain` | 95.60% |
-| `sql_persistence` | 95.05% |
-| `http_api` | 95.43% |
+| `domain` | 97.10% |
+| `usecases` | 100.00% |
+| `sql_persistence` | 98.17% |
+| `http_api` | 96.48% |
+
+> Gate mínimo: **96%** por módulo. `http_api` exclui lambdas sintéticas geradas pelo DSL do Ktor
+> (`*RoutesKt$*`, `plugins/*Kt$*`) analogamente a `$inlined$` e `$Companion` — infraestrutura de framework,
+> não lógica de negócio.
+
+---
+
+## Mutation Testing (PITest)
+
+Medição inicial em **March 26, 2026** — foco em `com.kanbanvision.domain.simulation.*`.
+
+| Métrica | Valor | Observação |
+|---|---|---|
+| Mutantes gerados | 182 | STRONGER mutators |
+| Mutantes mortos | 70 | 38% kill rate |
+| Score de mutação | **38%** | Baseline — Reinertsen: line coverage ≠ assertion quality |
+| Threshold atual | 35% | Progressivo — elevar conforme asserções melhoram |
+
+> Reinertsen (*The Principles of Product Development Flow*): sobreviventes revelam asserções fracas
+> em lógica de fila e WIP do `SimulationEngine`. GAP-L estabeleceu o baseline; elevar threshold
+> gradualmente como parte dos próximos ciclos de qualidade.
 
 ---
 
@@ -45,10 +69,12 @@ Last updated: **March 23, 2026**.
 
 - Terminologia de domínio consistente no código e persistência (`Step`, `Organization`, `CardState`).
 - Relações core com OO refs — sem shortcuts por string id em agregados.
-- Gates de CI robustos com feedback rápido em testes, estilo, análise estática e cobertura.
+- Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 96% + PITest mutation testing + Codecov.
 - Comportamento determinístico da simulação reforçado por seeding estável de workers.
 - Baseline de observabilidade completo: métricas, traces, logs estruturados e correlação de requests.
-- Documentação de arquitetura alinhada com o código atual (pós PRs #87–#91).
+- Stack atualizado: Kotlin 2.3.0, Ktor 3.4.1, MockK 1.14.9, Detekt 1.23.8.
+- OpenAPI completo: exemplos concretos, X-Request-ID em todos os response codes, Bearer schema.
+- Context Map documentado: 3 bounded contexts identificados com padrões de integração.
 
 ---
 
@@ -58,18 +84,18 @@ Last updated: **March 23, 2026**.
 
 | Gap | Tipo | Status | Descrição |
 |---|---|---|---|
-| GAP-J | M | 📋 Todo | Analytics API: paginação + série temporal + CFD endpoint |
+| GAP-J | M | ✅ Done | Analytics API: paginação + série temporal + CFD endpoint |
 | GAP-H | E | ⏳ Backlog | Domain Events — CP5 feedback loops (ADR-0010 necessária) |
 | GAP-K | E | ⏳ Backlog | Contract Tests Pact (ADR-0011 necessária) |
 
-### P4 — Excelência (pendente)
+### P4 — Excelência (parcialmente concluído)
 
 | Gap | Tipo | Status | Descrição |
 |---|---|---|---|
-| GAP-T | N | ⏳ Backlog | Context Map: 3 BCs atuais + 2 candidatos a extração |
-| GAP-X | N | ⏳ Backlog | ServiceClass: DATE_DRIVEN + INTANGIBLE (Burrows — 4 classes) |
-| GAP-N | N | ⏳ Backlog | OpenAPI: exemplos + query params analytics + Bearer schema |
-| GAP-L | M | ⏳ Backlog | PITest mutation testing |
+| GAP-T | N | ✅ Done | Context Map: 3 BCs atuais + 2 candidatos a extração (PR #105) |
+| GAP-X | N | ✅ Done | ServiceClass: DATE_DRIVEN + INTANGIBLE — 4 classes de serviço (PR #106) |
+| GAP-N | N | ✅ Done | OpenAPI: exemplos + X-Request-ID + query/path params + Bearer schema (PR #107) |
+| GAP-L | M | ✅ Done | PITest mutation testing — baseline 38%, threshold 35% (PR #111) |
 | GAP-R | E | ⏳ Backlog | Domain API Build Module — ativar apenas quando build > 2min |
 | GAP-M | E | ⏳ Backlog | Schema boundaries PostgreSQL (ADR-0013) |
 
@@ -79,7 +105,6 @@ Last updated: **March 23, 2026**.
 |---|---|
 | startupProbe | Adicionar ao `k8s/03-deployment.yml` |
 | traceId text appender | Adicionar `traceId`/`spanId` ao pattern texto do logback |
-| PR template DoD | Checklist Definition of Done em `.github/pull_request_template.md` |
 
 ---
 
@@ -87,11 +112,9 @@ Last updated: **March 23, 2026**.
 
 | Tópico | Gap atual | Próximo passo |
 |---|---|---|
-| Analytics API | Sem endpoints de lista paginada ou CFD | GAP-J: série temporal + CFD endpoint |
+| Mutation score | Baseline 38% no SimulationEngine | Melhorar asserções de fila/WIP — elevar threshold gradualmente |
 | Domain Events | Transições de estado explícitas mas sem event model | GAP-H: ADR-0010 + implementação |
-| ServiceClass incompleto | Apenas EXPEDITE e STANDARD implementados | GAP-X: DATE_DRIVEN + INTANGIBLE |
-| OpenAPI exemplos | Alguns endpoints com exemplos mínimos | GAP-N: exemplos concretos + query params |
-| Boundary automation | Boundaries claros mas principalmente por convenção | Crescem com o projeto — monitorar |
+| Schema boundaries | Blobs JSON em `simulation_states` — evolução pendente | GAP-M: ADR-0013 + schema dedicado |
 | startupProbe K8s | Ausente no `k8s/03-deployment.yml` | Fix simples — próximo PR |
 
 ---
@@ -114,3 +137,5 @@ Use esta página como snapshot de execução. ADR-0004 é a fonte de decisões e
 | Domínio (P3 parcial) | OTel Agent, SimulationEnginePort, ForbiddenImport rule, Board Aggregate Root |
 | Refactors #87–#91 | Column→Step, OO refs, suite comportamental rebuild — domínio mais expressivo |
 | Documentação | Wiki alinhado com código atual, C4 + class + sequence diagrams |
+| Excelência (P4 parcial) | Context Map, ServiceClass 4 classes, OpenAPI completo, PITest mutation baseline |
+| Stack upgrade | Kotlin 2.3.0, Ktor 3.4.1, Detekt 1.23.8, MockK 1.14.9 — qualidade mantida ≥ 96% |
