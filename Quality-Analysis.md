@@ -1,8 +1,8 @@
 # Quality Analysis
 
-Last updated: **March 26, 2026**.
+Last updated: **June 10, 2026**.
 
-**Overall score: 9.0 / 10**
+**Overall score: 9.2 / 10**
 
 ---
 
@@ -10,14 +10,14 @@ Last updated: **March 26, 2026**.
 
 | Skill | Dimensão | Score | Estado atual |
 |---|---|---|---|
-| `ddd` | Domain Modeling | 9.2 | Domínio alinhado em torno de `Organization`, `Simulation`, `Scenario`, `Board`, `Step`, `Card`. Relações usam OO refs (`BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef`) — sem atalhos por id em agregados core. `Board` é Aggregate Root real (GAP-I ✅). |
+| `ddd` | Domain Modeling | 9.4 | Domínio alinhado em torno de `Organization`, `Simulation`, `Scenario`, `Board`, `Step`, `Card`. Relações usam OO refs (`BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef`) — sem atalhos por id em agregados core. `Board` é Aggregate Root real (GAP-I ✅). Domain Events via sealed class `DomainEvent` + `EventPublisherPort` + `MicrometerEventPublisher` (GAP-H ✅). |
 | `clean-architecture` | Layering | 9.5 | Fluxo de dependência claro (`http_api → usecases → domain`). Ports em `usecases/repositories/`. ForbiddenImport Detekt impede acesso direto a `Jdbc*Repository` fora do `AppModule` (GAP-S ✅). |
 | `screaming-architecture` | Package Intent | 8.5 | Módulos comunicam intenção; rotas agrupadas por capacidade de negócio. |
 | `solid-principles` | SOLID | 8.9 | SRP e DIP bem aplicados em use cases e portas. Remoção de paths de compatibilidade reduziu acoplamento. |
-| `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. Kotlin 2.3.0 + Arrow-kt 2.0.1. |
+| `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. Kotlin 2.4.0 + Arrow-kt 2.2.3. |
 | `refactoring` | Code Health | 9.0 | Cleanup de compatibilidade concluído — `Column → Step` (PRs #87–#91), refs por objeto, suite de testes rebuild. |
-| `testing-and-observability` | Test Quality | 9.5 | Cobertura unitária/integração/rota com gate JaCoCo ≥ 96%. Suite comportamental reconstruída com foco em OO/FP (PR #89). PITest mutation testing integrado no `domain/` — Reinertsen: 38% mutation score vs 97% line coverage revelou gaps de asserção no SimulationEngine (GAP-L ✅). |
-| `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint + JaCoCo ≥ 96% + PITest mutation testing executados em CI (`testAll` + `domain:pitest`). Codecov integrado. Kotlin 2.3.0 + Ktor 3.4.1 (#118). |
+| `testing-and-observability` | Test Quality | 9.7 | 276 testes (115 domain, 40 usecases, 36 persistence, 85 http_api) com gate JaCoCo ≥ 96%. Property-based testing via Kotest: 22 testes validam invariantes de domínio com 1 000 inputs aleatórios cada. Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification (GAP-K ✅). PITest mutation testing no `domain/` (GAP-L ✅). Domain Events publicados e testados (GAP-H ✅). |
+| `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 96% + PITest mutation testing + Kotest property testing executados em CI. Codecov integrado. Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS (daemon Java 21). |
 | `openapi-quality` | API Docs | 9.0 | Specs OpenAPI completas em todas as rotas — exemplos de body, X-Request-ID em todos os response codes, query/path param examples, Bearer schema (GAP-N ✅). |
 | `db-migrations` | Schema Management | 8.8 | Flyway schema coerente com domínio (`steps`, `organizations`). Blobs JSON em `simulation_states` e `daily_snapshots` — evolução pendente (GAP-M). |
 | `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Context Map documentado — 3 BCs atuais + 2 candidatos a extração (GAP-T ✅). |
@@ -33,14 +33,14 @@ Last updated: **March 26, 2026**.
 
 ## Cobertura JaCoCo (atual)
 
-Medição em **March 26, 2026** — Kotlin 2.3.0 + Ktor 3.4.1 + exclusões de lambdas sintéticas de DSL.
+Medição em **June 10, 2026** — Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS. 276 testes executados.
 
-| Módulo | Cobertura |
-|---|---|
-| `domain` | 97.10% |
-| `usecases` | 100.00% |
-| `sql_persistence` | 98.17% |
-| `http_api` | 96.48% |
+| Módulo | Cobertura | Testes |
+|---|---|---|
+| `domain` | 97.07% | 115 |
+| `usecases` | 100.00% | 40 |
+| `sql_persistence` | 96.79% | 36 |
+| `http_api` | 96.71% | 85 |
 
 > Gate mínimo: **96%** por módulo. `http_api` exclui lambdas sintéticas geradas pelo DSL do Ktor
 > (`*RoutesKt$*`, `plugins/*Kt$*`) analogamente a `$inlined$` e `$Companion` — infraestrutura de framework,
@@ -50,7 +50,7 @@ Medição em **March 26, 2026** — Kotlin 2.3.0 + Ktor 3.4.1 + exclusões de la
 
 ## Mutation Testing (PITest)
 
-Medição inicial em **March 26, 2026** — foco em `com.kanbanvision.domain.simulation.*`.
+Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simulation.*`.
 
 | Métrica | Valor | Observação |
 |---|---|---|
@@ -69,10 +69,13 @@ Medição inicial em **March 26, 2026** — foco em `com.kanbanvision.domain.sim
 
 - Terminologia de domínio consistente no código e persistência (`Step`, `Organization`, `CardState`).
 - Relações core com OO refs — sem shortcuts por string id em agregados.
-- Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 96% + PITest mutation testing + Codecov.
+- Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 96% + PITest mutation testing + Kotest property tests + Codecov.
+- 276 testes: unitários puros, property-based (Kotest), integração (zonky), rota (Ktor testApplication), contrato (Pact).
+- Domain Events completos: `DomainEvent` sealed class + `EventPublisherPort` + `MicrometerEventPublisher`.
+- Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification + CI archiving.
 - Comportamento determinístico da simulação reforçado por seeding estável de workers.
 - Baseline de observabilidade completo: métricas, traces, logs estruturados e correlação de requests.
-- Stack atualizado: Kotlin 2.3.0, Ktor 3.4.1, MockK 1.14.9, Detekt 1.23.8.
+- Stack atualizado: Kotlin 2.4.0, Ktor 3.5.0, Java 25 LTS, MockK 1.14.9, Detekt 1.23.8, Arrow-kt 2.2.3.
 - OpenAPI completo: exemplos concretos, X-Request-ID em todos os response codes, Bearer schema.
 - Context Map documentado: 3 bounded contexts identificados com padrões de integração.
 
@@ -80,13 +83,13 @@ Medição inicial em **March 26, 2026** — foco em `com.kanbanvision.domain.sim
 
 ## Roadmap de Gaps (ADR-0004)
 
-### P3 — Domínio (em andamento)
+### P3 — Domínio (concluído)
 
 | Gap | Tipo | Status | Descrição |
 |---|---|---|---|
-| GAP-J | M | ✅ Done | Analytics API: paginação + série temporal + CFD endpoint |
-| GAP-H | E | ⏳ Backlog | Domain Events — CP5 feedback loops (ADR-0010 necessária) |
-| GAP-K | E | ⏳ Backlog | Contract Tests Pact (ADR-0011 necessária) |
+| GAP-J | M | ✅ Done | Analytics API: paginação + série temporal + CFD endpoint — PR #103 |
+| GAP-H | E | ✅ Done | Domain Events / CP5 Feedback Loops — `DomainEvent` sealed class, `EventPublisherPort`, `MicrometerEventPublisher` — PR #134 |
+| GAP-K | E | ✅ Done | Contract Tests Pact JVM 4.6.17 — 5 consumer pacts + provider verification — PR #135 |
 
 ### P4 — Excelência (parcialmente concluído)
 
@@ -138,4 +141,6 @@ Use esta página como snapshot de execução. ADR-0004 é a fonte de decisões e
 | Refactors #87–#91 | Column→Step, OO refs, suite comportamental rebuild — domínio mais expressivo |
 | Documentação | Wiki alinhado com código atual, C4 + class + sequence diagrams |
 | Excelência (P4 parcial) | Context Map, ServiceClass 4 classes, OpenAPI completo, PITest mutation baseline |
-| Stack upgrade | Kotlin 2.3.0, Ktor 3.4.1, Detekt 1.23.8, MockK 1.14.9 — qualidade mantida ≥ 96% |
+| Stack upgrade | Kotlin 2.4.0, Ktor 3.5.0, Java 25 LTS, Arrow-kt 2.2.3 — qualidade mantida ≥ 96% |
+| Domínio (P3 completo) | Domain Events (GAP-H), Contract Tests Pact (GAP-K) — P3 100% concluído |
+| Property testing | Kotest property-based testing — 22 testes, 1 000 iterações cada, invariantes de domínio |

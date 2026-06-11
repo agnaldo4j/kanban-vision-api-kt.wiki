@@ -4,21 +4,29 @@
 
 | Tool | Version | Notes |
 |---|---|---|
-| Java | 21 (Temurin) | Obrigatório — Gradle 8.13 é incompatível com JDKs mais novos |
-| Kotlin | 2.3.0 | Via Gradle wrapper — não instalar separado |
+| Java | 21 (Temurin) | Daemon Gradle — `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` |
+| Java | 25 LTS | Target de compilação — provisionado automaticamente via Foojay toolchain |
+| Kotlin | 2.4.0 | Via Gradle wrapper — não instalar separado |
 | Docker | 20+ | Para full stack local |
-| Gradle | 8.13 (Wrapper `./gradlew`) | Não usar Gradle global |
+| Gradle | 8.14.5 (Wrapper `./gradlew`) | Não usar Gradle global |
+
+> **Java 21 para o daemon, Java 25 para o código.** O Kotlin 2.4.0 exige Java 21 no daemon do Gradle
+> (incompatibilidade com a biblioteca bundled do IntelliJ). O Foojay toolchain resolver provisiona
+> automaticamente o JDK 25 para compilação e runtime. Erros de build causados por Java ≠ 21 no daemon.
 
 ---
 
 ## Local Setup
 
-### 1. Configure Java 21
+### 1. Configure Java 21 (daemon Gradle)
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 # ou via gradle.properties:
 # org.gradle.java.home=/path/to/java21
+
+# Com sdkman (recomendado — .sdkmanrc no repositório):
+sdk env
 ```
 
 ### 2. Run full stack (recomendado)
@@ -74,14 +82,34 @@ Requer PostgreSQL em execução com as variáveis `DATABASE_*` configuradas.
 
 ## Estratégia de Testes
 
-| Módulo | Abordagem |
-|---|---|
-| `domain` | Testes unitários puros (sem mocks, sem framework) |
-| `usecases` | Testes unitários com portas mockadas (MockK) |
-| `sql_persistence` | Testes de integração com PostgreSQL embarcado (zonky) |
-| `http_api` | Ktor `testApplication` com wiring Koin completo |
+| Módulo | Abordagem | Testes |
+|---|---|---|
+| `domain` | Unitários puros + **Kotest property-based** (sem mocks, sem framework) | 115 |
+| `usecases` | Unitários com portas mockadas (MockK) | 40 |
+| `sql_persistence` | Integração com PostgreSQL embarcado (zonky) | 36 |
+| `http_api` | Ktor `testApplication` + Koin + Pact consumer/provider | 85 |
 
-Quality gate: **JaCoCo ≥ 96% por módulo**. Nunca reduzir thresholds para passar PRs.
+**Total: 276 testes.** Quality gate: **JaCoCo ≥ 96% por módulo**. Nunca reduzir thresholds para passar PRs.
+
+### Property-based Testing (Kotest)
+
+O módulo `domain` usa `kotest-property:5.9.1` para validar invariantes com inputs aleatórios (1 000 iterações por propriedade). Os testes usam `forAll`/`checkAll` dentro de JUnit 5 com `runBlocking`:
+
+```kotlin
+@Test
+fun `Board addStep always rejects duplicate step names`() {
+    runBlocking {
+        forAll(ARB_NON_BLANK) { name ->
+            val board = Board.create("Board").addStep(name, AbilityName.DEVELOPER)
+            runCatching { board.addStep(name, AbilityName.DEVELOPER) }.isFailure
+        }
+    }
+}
+```
+
+> **Importante:** usar corpo em bloco `{ runBlocking { ... } }` — não `= runBlocking { ... }`.
+> `forAll`/`checkAll` retornam `PropertyContext`, não `Unit`. Expression body com esse retorno impede
+> a descoberta de testes pelo JUnit 5.
 
 ---
 
@@ -141,7 +169,13 @@ import arrow.core.raise.raise
 
 ### Versão do Java
 
-Erros de build geralmente são causados por Java ≠ 21. Verificar com `java -version`.
+O daemon Gradle deve rodar com Java 21. Com Java 25 como `JAVA_HOME`, o Kotlin 2.4.0 lança `NoClassDefFoundError` ao tentar carregar a biblioteca bundled do IntelliJ.
+
+```bash
+# Verificar versão atual do daemon
+java -version          # deve mostrar 21.x
+./gradlew --version    # confirma JVM do Gradle
+```
 
 ---
 
@@ -153,5 +187,5 @@ Erros de build geralmente são causados por Java ≠ 21. Verificar com `java -ve
 | `/health/ready` retorna `503` | DB indisponível | Verificar `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` |
 | Falhas KtLint | Drift de formatação | Executar `./gradlew ktlintFormat` |
 | Coverage gate falha | Testes insuficientes | Adicionar testes; não reduzir threshold |
-| Falha de build Gradle | Java ≠ 21 | Configurar `JAVA_HOME` para Java 21 |
+| Falha de build Gradle | Java ≠ 21 no daemon | Configurar `JAVA_HOME` para Java 21 (`sdk env`) |
 | Detekt violation | Novo código viola regra | Corrigir código — nunca editar `detekt.yml` |
