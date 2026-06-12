@@ -4,27 +4,29 @@
 
 ---
 
-## Status do Projeto (março 2026)
+## Status do Projeto (junho 2026)
 
 | Item | Estado |
 |---|---|
-| Score de qualidade | **8.9 / 10** |
-| Cobertura JaCoCo | ≥ 95% por módulo (`domain 95.60%`, `sql_persistence 95.05%`, `http_api 95.43%`) |
+| Score de qualidade | **9.2 / 10** |
+| Cobertura JaCoCo | ≥ 97% por módulo (`domain 97.07%`, `usecases 100%`, `sql_persistence 97.28%`, `http_api 97.01%`) |
 | Violações Detekt / KtLint | 0 |
 | Ciclo P1 — Hardening | ✅ Concluído (GAP-A, GAP-B, GAP-C) |
 | Ciclo P2 — Operações | ✅ Concluído (GAP-D, GAP-E, GAP-F, GAP-G, GAP-U, GAP-V) |
-| Ciclo P3 — Domínio | 🔄 Em andamento — GAP-J (Analytics API) é o próximo |
-| Ciclo P4 — Excelência | ⏳ Pendente |
+| Ciclo P3 — Domínio | ✅ Concluído (GAP-W → GAP-O → GAP-P → GAP-Q → GAP-S → GAP-I → GAP-J → GAP-H → GAP-K) |
+| Ciclo P4 — Excelência | ✅ Concluído (GAP-T → GAP-X → GAP-N → GAP-L → GAP-M → GAP-Y; GAP-R descartado) |
+| ADR-0004 | ✅ Todos os 20 gaps executados ou descartados com justificativa |
 
 ### Últimas entregas notáveis
 
 | PR | Mudança |
 |---|---|
-| #87 | `Column` removido — padronizado em `Step` |
-| #88 | Unificação do domínio de simulação |
-| #89 | Rebuild da suite de testes com foco comportamental OO/FP |
-| #90 | Relações de domínio por object refs |
-| #91 | Enforcement de OO refs — remove compatibilidade por id |
+| #148 | GAP-M — JSONB nativo em `simulation_states` + `daily_snapshots` (ADR-0013) |
+| #149 | GAP-Y — Flyway como Kubernetes Job pré-deploy (`MigrationMainKt`, `FLYWAY_ENABLED=false`) |
+| #151 | Quality gate elevado: JaCoCo ≥ 97% em todos os módulos |
+| #143–145 | Kotest property-based testing — 22 testes, 1 000 iterações por propriedade |
+| #135 | GAP-K — Contract Tests Pact JVM 4.6.17 — 5 consumer pacts + provider verification |
+| #134 | GAP-H — Domain Events: `DomainEvent` sealed class + `EventPublisherPort` + `MicrometerEventPublisher` |
 
 ---
 
@@ -32,7 +34,7 @@
 
 ```mermaid
 flowchart LR
-    Client[Cliente / Player] -->|HTTP + JWT Bearer| API[http_api\nKtor REST + OpenAPI]
+    Client[Cliente / Player] -->|HTTP + JWT Bearer| API[http_api\nKtor 3.5 REST + OpenAPI]
     API --> UC[usecases\nCQS Application Layer]
     UC --> D[domain\nEntidades + SimulationEngine]
     UC --> SP[sql_persistence\nJDBC + HikariCP]
@@ -53,24 +55,25 @@ flowchart LR
 
 | Concern | Tecnologia |
 |---|---|
-| HTTP | Ktor 3.1.2 (Netty) |
+| HTTP | Ktor 3.5.0 (Netty) |
 | Autenticação | JWT Bearer (`ktor-server-auth-jwt`) |
 | Rate Limiting | 100 req/min por IP (`ktor-server-rate-limit`) |
 | Serialização | kotlinx.serialization |
 | DI | Koin 4.1.1 |
-| JDBC | Raw JDBC + HikariCP 7.0.2 |
+| ORM | Exposed DSL 1.1.1 + HikariCP 7.0.2 |
 | Migrations | Flyway 10 |
 | DB | PostgreSQL |
 | Métricas | Micrometer + Prometheus |
 | Tracing | OpenTelemetry Java Agent + Grafana Tempo |
 | Logs | SLF4J + Logback + logstash-logback-encoder (JSON) |
 | Tipos funcionais | Arrow-kt (Either, Raise, zipOrAccumulate) |
-| Testes | JUnit 5 + MockK + zonky embedded PostgreSQL |
-| OpenAPI | ktor-openapi + ktor-swagger-ui |
-| Qualidade | Detekt + KtLint + JaCoCo ≥ 95% |
-| Containers | Docker multi-stage + docker-compose + Kubernetes |
-| CI/CD | GitHub Actions → GHCR |
-| Java | 21 (Temurin) |
+| Testes | JUnit Jupiter 6.0.3 + MockK 1.14.9 + zonky embedded PostgreSQL + Kotest property + Pact JVM 4.7.1 |
+| Mutation | PITest 1.25.3 (STRONGER mutators) — baseline 38%, threshold 35% |
+| OpenAPI | ktor-openapi 5.7.0 + ktor-swagger-ui 5.7.0 |
+| Qualidade | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 97% + Codecov |
+| Containers | Docker multi-stage (`eclipse-temurin:25-jre`) + docker-compose + Kubernetes |
+| CI/CD | GitHub Actions → GHCR — build+push em merge + tag |
+| Java | 25 LTS (compilação/runtime) — daemon Gradle: Java 21 |
 
 ---
 
@@ -104,6 +107,6 @@ flowchart LR
 ## Project at a Glance
 
 ```
-Kotlin 2.x · Ktor 3.1.2 · Arrow-kt · Koin 4.1.1 · PostgreSQL · Flyway
-Detekt + KtLint + JaCoCo ≥ 95% · Java 21 · Docker · Kubernetes · OTel
+Kotlin 2.4.0 · Ktor 3.5.0 · Arrow-kt 2.2.3 · Koin 4.1.1 · PostgreSQL · Flyway · Exposed DSL
+Detekt + KtLint + JaCoCo ≥ 97% + PITest + Kotest + Pact · Java 25 LTS · Docker · Kubernetes · OTel
 ```

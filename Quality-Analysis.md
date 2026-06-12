@@ -1,8 +1,8 @@
 # Quality Analysis
 
-Last updated: **June 10, 2026**.
+Last updated: **June 11, 2026**. ADR-0004 integralmente executado — todos os ciclos P1–P4 concluídos.
 
-**Overall score: 9.2 / 10**
+**Overall score: 9.3 / 10**
 
 ---
 
@@ -19,12 +19,12 @@ Last updated: **June 10, 2026**.
 | `testing-and-observability` | Test Quality | 9.7 | 284 testes (115 domain, 40 usecases, 42 persistence, 87 http_api) com gate JaCoCo ≥ 97%. Property-based testing via Kotest: 22 testes validam invariantes de domínio com 1 000 inputs aleatórios cada. Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification (GAP-K ✅). PITest mutation testing no `domain/` (GAP-L ✅). Domain Events publicados e testados (GAP-H ✅). |
 | `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 97% + PITest mutation testing + Kotest property testing executados em CI. Codecov integrado. Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS (daemon Java 21). |
 | `openapi-quality` | API Docs | 9.0 | Specs OpenAPI completas em todas as rotas — exemplos de body, X-Request-ID em todos os response codes, query/path param examples, Bearer schema (GAP-N ✅). |
-| `db-migrations` | Schema Management | 8.8 | Flyway schema coerente com domínio (`steps`, `organizations`). Blobs JSON em `simulation_states` e `daily_snapshots` — evolução pendente (GAP-M). |
+| `db-migrations` | Schema Management | 9.1 | Flyway schema coerente com domínio (`steps`, `organizations`). JSONB nativo em `simulation_states.state_json` e `daily_snapshots.snapshot_json` — GAP-M ✅ (ADR-0013, PR #148). Flyway como Kubernetes Job pré-deploy — GAP-Y ✅ (`MigrationMainKt`, `FLYWAY_ENABLED=false`, kustomize secret ref, PR #149). |
 | `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Context Map documentado — 3 BCs atuais + 2 candidatos a extração (GAP-T ✅). |
 | `local-and-production-environment` | Infra Readiness | 9.0 | Docker multi-stage + docker-compose + Kubernetes manifests maduros. `startupProbe` K8s pendente. |
 | `opentelemetry` | Observability | 8.8 | Prometheus + Grafana + Tempo + OTel Java Agent 2.14.0 integrados. `traceId`/`spanId` visíveis no JSON. Pattern texto dev não inclui `traceId` (fix pendente). OpenTelemetry API 1.47.0. |
 | `evolutionary-change` | Change Management | 8.8 | Workflow incremental com políticas explícitas, protocolo 1-gap-por-sessão e J-curve tolerances. |
-| `adr` | Decision Records | 9.0 | ADR-0004 a ADR-0009 ativas e vinculadas ao roadmap. ADR-0010 a ADR-0013 pendentes. |
+| `adr` | Decision Records | 9.3 | ADR-0005 a ADR-0014 aceitas e vinculadas ao roadmap. ADR-0004 (roadmap de gaps) integralmente executado — todos os ciclos P1–P4 concluídos. ADR-0014: Exposed DSL substituiu JDBC raw em `sql_persistence`. |
 | `c4-model` | Architecture Docs | 8.8 | Wiki inclui C4 + diagramas de classes + diagramas de sequência, atualizados após PRs #87–#91. |
 | `xp-kanban` | Engineering Practices | 8.7 | WIP limit 1, PR discipline, quality-first merge policy seguidos consistentemente. |
 | `definition-of-done` | DoD Compliance | 9.0 | Alta aderência a testes/cobertura/checks antes de merge. |
@@ -71,7 +71,7 @@ Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simul
 - Terminologia de domínio consistente no código e persistência (`Step`, `Organization`, `CardState`).
 - Relações core com OO refs — sem shortcuts por string id em agregados.
 - Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 97% + PITest mutation testing + Kotest property tests + Codecov.
-- 276 testes: unitários puros, property-based (Kotest), integração (zonky), rota (Ktor testApplication), contrato (Pact).
+- 284 testes: unitários puros, property-based (Kotest), integração (zonky), rota (Ktor testApplication), contrato (Pact).
 - Domain Events completos: `DomainEvent` sealed class + `EventPublisherPort` + `MicrometerEventPublisher`.
 - Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification + CI archiving.
 - Comportamento determinístico da simulação reforçado por seeding estável de workers.
@@ -92,7 +92,7 @@ Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simul
 | GAP-H | E | ✅ Done | Domain Events / CP5 Feedback Loops — `DomainEvent` sealed class, `EventPublisherPort`, `MicrometerEventPublisher` — PR #134 |
 | GAP-K | E | ✅ Done | Contract Tests Pact JVM 4.6.17 — 5 consumer pacts + provider verification — PR #135 |
 
-### P4 — Excelência (parcialmente concluído)
+### P4 — Excelência (concluído)
 
 | Gap | Tipo | Status | Descrição |
 |---|---|---|---|
@@ -100,8 +100,9 @@ Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simul
 | GAP-X | N | ✅ Done | ServiceClass: DATE_DRIVEN + INTANGIBLE — 4 classes de serviço (PR #106) |
 | GAP-N | N | ✅ Done | OpenAPI: exemplos + X-Request-ID + query/path params + Bearer schema (PR #107) |
 | GAP-L | M | ✅ Done | PITest mutation testing — baseline 38%, threshold 35% (PR #111) |
-| GAP-R | E | ⏳ Backlog | Domain API Build Module — ativar apenas quando build > 2min |
-| GAP-M | E | ⏳ Backlog | Schema boundaries PostgreSQL (ADR-0013) |
+| GAP-R | E | ~~Descartado~~ | Domain API Build Module — condição não atingida (build 16s < threshold 2min) |
+| GAP-M | E | ✅ Done | JSONB nativo em simulation_states + daily_snapshots (ADR-0013, PR #148) |
+| GAP-Y | M | ✅ Done | Flyway como Kubernetes Job pré-deploy — `MigrationMainKt`, `FLYWAY_ENABLED=false` (PR #149) |
 
 ### Fixes pendentes
 
@@ -112,14 +113,16 @@ Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simul
 
 ---
 
-## Principais Pontos de Melhoria
+## Próximos Passos
 
-| Tópico | Gap atual | Próximo passo |
+Todos os gaps do ADR-0004 foram concluídos. Os itens abaixo são melhorias incrementais sem bloqueio de produção:
+
+| Tópico | Estado atual | Ação sugerida |
 |---|---|---|
 | Mutation score | Baseline 38% no SimulationEngine | Melhorar asserções de fila/WIP — elevar threshold gradualmente |
-| Domain Events | Transições de estado explícitas mas sem event model | GAP-H: ADR-0010 + implementação |
-| Schema boundaries | Blobs JSON em `simulation_states` — evolução pendente | GAP-M: ADR-0013 + schema dedicado |
 | startupProbe K8s | Ausente no `k8s/03-deployment.yml` | Fix simples — próximo PR |
+| traceId no appender de texto | Pattern dev não inclui `traceId`/`spanId` | Fix simples — logback.xml |
+| GAP-R | Descartado por condição de ativação (build 16s) | Reativar se build > 2min após novo módulo Gradle |
 
 ---
 
@@ -145,3 +148,5 @@ Use esta página como snapshot de execução. ADR-0004 é a fonte de decisões e
 | Stack upgrade | Kotlin 2.4.0, Ktor 3.5.0, Java 25 LTS, Arrow-kt 2.2.3 — qualidade mantida ≥ 97% |
 | Domínio (P3 completo) | Domain Events (GAP-H), Contract Tests Pact (GAP-K) — P3 100% concluído |
 | Property testing | Kotest property-based testing — 22 testes, 1 000 iterações cada, invariantes de domínio |
+| Excelência (P4 completo) | JSONB nativo (GAP-M, ADR-0013), Flyway K8s Job (GAP-Y), Exposed DSL (ADR-0014) — ADR-0004 100% executado |
+| Quality gate 97% | JaCoCo threshold elevado para 97% em todos os módulos — gate mais rigoroso do que na ADR original |

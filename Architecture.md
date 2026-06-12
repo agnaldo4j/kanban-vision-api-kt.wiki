@@ -31,7 +31,7 @@ flowchart LR
     Player([Cliente / Player]) -->|HTTP REST + JWT| API
 
     subgraph kanban-vision-api-kt
-      API[http_api\nKtor 3.1 · Netty\nOpenAPI · JWT · Rate Limit]
+      API[http_api\nKtor 3.5 · Netty\nOpenAPI · JWT · Rate Limit]
       UC[usecases\nCQS · SimulationEnginePort]
       DOM[domain\nBoard · Step · Card\nSimulation · SimulationEngine]
       PER[sql_persistence\nJDBC · HikariCP\nFlyway migrations]
