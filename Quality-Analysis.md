@@ -1,6 +1,6 @@
 # Quality Analysis
 
-Last updated: **June 11, 2026**. ADR-0004 integralmente executado — todos os ciclos P1–P4 concluídos.
+Last updated: **June 12, 2026**. ADR-0004 integralmente executado — todos os ciclos P1–P4 concluídos.
 
 **Overall score: 9.3 / 10**
 
@@ -16,7 +16,7 @@ Last updated: **June 11, 2026**. ADR-0004 integralmente executado — todos os c
 | `solid-principles` | SOLID | 8.9 | SRP e DIP bem aplicados em use cases e portas. Remoção de paths de compatibilidade reduziu acoplamento. |
 | `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. Kotlin 2.4.0 + Arrow-kt 2.2.3. |
 | `refactoring` | Code Health | 9.0 | Cleanup de compatibilidade concluído — `Column → Step` (PRs #87–#91), refs por objeto, suite de testes rebuild. |
-| `testing-and-observability` | Test Quality | 9.7 | 284 testes (115 domain, 40 usecases, 42 persistence, 87 http_api) com gate JaCoCo ≥ 97%. Property-based testing via Kotest: 22 testes validam invariantes de domínio com 1 000 inputs aleatórios cada. Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification (GAP-K ✅). PITest mutation testing no `domain/` (GAP-L ✅). Domain Events publicados e testados (GAP-H ✅). |
+| `testing-and-observability` | Test Quality | 9.7 | 365 testes (175 domain, 59 usecases, 44 persistence, 87 http_api) com gate JaCoCo ≥ 97%. Property-based testing via Kotest: 22 testes validam invariantes de domínio com 1 000 inputs aleatórios cada. Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification (GAP-K ✅). PITest mutation testing no `domain/` (GAP-L ✅) — score 63%, threshold 58%. Domain Events publicados e testados (GAP-H ✅). |
 | `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 97% + PITest mutation testing + Kotest property testing executados em CI. Codecov integrado. Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS (daemon Java 21). |
 | `openapi-quality` | API Docs | 9.0 | Specs OpenAPI completas em todas as rotas — exemplos de body, X-Request-ID em todos os response codes, query/path param examples, Bearer schema (GAP-N ✅). |
 | `db-migrations` | Schema Management | 9.1 | Flyway schema coerente com domínio (`steps`, `organizations`). JSONB nativo em `simulation_states.state_json` e `daily_snapshots.snapshot_json` — GAP-M ✅ (ADR-0013, PR #148). Flyway como Kubernetes Job pré-deploy — GAP-Y ✅ (`MigrationMainKt`, `FLYWAY_ENABLED=false`, kustomize secret ref, PR #149). |
@@ -33,13 +33,13 @@ Last updated: **June 11, 2026**. ADR-0004 integralmente executado — todos os c
 
 ## Cobertura JaCoCo (atual)
 
-Medição em **June 11, 2026** — Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS. 284 testes executados.
+Medição em **June 12, 2026** — Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS. 365 testes executados.
 
 | Módulo | Cobertura | Testes |
 |---|---|---|
-| `domain` | 97.07% | 115 |
-| `usecases` | 100.00% | 40 |
-| `sql_persistence` | 97.28% | 42 |
+| `domain` | 97.55% | 175 |
+| `usecases` | 100.00% | 59 |
+| `sql_persistence` | 97.28% | 44 |
 | `http_api` | 97.01% | 87 |
 
 > Gate mínimo: **97%** por módulo. `http_api` exclui lambdas sintéticas geradas pelo DSL do Ktor
@@ -51,18 +51,17 @@ Medição em **June 11, 2026** — Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS. 284 
 
 ## Mutation Testing (PITest)
 
-Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simulation.*`.
+Foco em `com.kanbanvision.domain.simulation.*` — STRONGER mutators.
 
-| Métrica | Valor | Observação |
-|---|---|---|
-| Mutantes gerados | 182 | STRONGER mutators |
-| Mutantes mortos | 70 | 38% kill rate |
-| Score de mutação | **38%** | Baseline — Reinertsen: line coverage ≠ assertion quality |
-| Threshold atual | 35% | Progressivo — elevar conforme asserções melhoram |
+| Round | Data | Mortos | Score | Threshold | Ação |
+|---|---|---|---|---|---|
+| Baseline (GAP-L) | Mar 26, 2026 | 70/182 | 38% | 35% | Estabeleceu infrastructure PITest em CI |
+| Round 2 | Jun 11, 2026 | 98/182 | 54% | 45% | Guard tests + métricas com asserções precisas |
+| Round 3 | Jun 12, 2026 | 114/182 | **63%** | **58%** | Success paths: block/unblock/addItem + ordering + mixed metrics |
 
-> Reinertsen (*The Principles of Product Development Flow*): sobreviventes revelam asserções fracas
-> em lógica de fila e WIP do `SimulationEngine`. GAP-L estabeleceu o baseline; elevar threshold
-> gradualmente como parte dos próximos ciclos de qualidade.
+> Reinertsen (*The Principles of Product Development Flow*): sobreviventes concentrados em null-safety guards
+> (`payload["cardId"] ?: return`) e lambdas de `calculateMetrics` — difíceis de matar sem injeção de inputs
+> inválidos. Score 63% representa cobertura sólida dos caminhos comportamentais principais.
 
 ---
 
@@ -70,8 +69,8 @@ Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simul
 
 - Terminologia de domínio consistente no código e persistência (`Step`, `Organization`, `CardState`).
 - Relações core com OO refs — sem shortcuts por string id em agregados.
-- Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 97% + PITest mutation testing + Kotest property tests + Codecov.
-- 284 testes: unitários puros, property-based (Kotest), integração (zonky), rota (Ktor testApplication), contrato (Pact).
+- Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 97% + PITest mutation testing (63%, threshold 58%) + Kotest property tests + Codecov.
+- 365 testes: unitários puros, property-based (Kotest), integração (zonky), rota (Ktor testApplication), contrato (Pact).
 - Domain Events completos: `DomainEvent` sealed class + `EventPublisherPort` + `MicrometerEventPublisher`.
 - Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification + CI archiving.
 - Comportamento determinístico da simulação reforçado por seeding estável de workers.
@@ -99,7 +98,7 @@ Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simul
 | GAP-T | N | ✅ Done | Context Map: 3 BCs atuais + 2 candidatos a extração (PR #105) |
 | GAP-X | N | ✅ Done | ServiceClass: DATE_DRIVEN + INTANGIBLE — 4 classes de serviço (PR #106) |
 | GAP-N | N | ✅ Done | OpenAPI: exemplos + X-Request-ID + query/path params + Bearer schema (PR #107) |
-| GAP-L | M | ✅ Done | PITest mutation testing — baseline 38%, threshold 35% (PR #111) |
+| GAP-L | M | ✅ Done | PITest mutation testing — baseline 38%, threshold 35% (PR #111). Score elevado a 63% threshold 58% (PRs #157, #158) |
 | GAP-R | E | ~~Descartado~~ | Domain API Build Module — condição não atingida (build 16s < threshold 2min) |
 | GAP-M | E | ✅ Done | JSONB nativo em simulation_states + daily_snapshots (ADR-0013, PR #148) |
 | GAP-Y | M | ✅ Done | Flyway como Kubernetes Job pré-deploy — `MigrationMainKt`, `FLYWAY_ENABLED=false` (PR #149) |
@@ -119,7 +118,7 @@ Todos os gaps do ADR-0004 foram concluídos. Os itens abaixo são melhorias incr
 
 | Tópico | Estado atual | Ação sugerida |
 |---|---|---|
-| Mutation score | Baseline 38% no SimulationEngine | Melhorar asserções de fila/WIP — elevar threshold gradualmente |
+| Mutation score | 63% (114/182) no SimulationEngine | Restantes concentrados em null-guards e lambdas bytecode — progressão para 70%+ requer injeção de inputs inválidos |
 | startupProbe K8s | Ausente no `k8s/03-deployment.yml` | Fix simples — próximo PR |
 | traceId no appender de texto | Pattern dev não inclui `traceId`/`spanId` | Fix simples — logback.xml |
 | GAP-R | Descartado por condição de ativação (build 16s) | Reativar se build > 2min após novo módulo Gradle |
@@ -150,3 +149,4 @@ Use esta página como snapshot de execução. ADR-0004 é a fonte de decisões e
 | Property testing | Kotest property-based testing — 22 testes, 1 000 iterações cada, invariantes de domínio |
 | Excelência (P4 completo) | JSONB nativo (GAP-M, ADR-0013), Flyway K8s Job (GAP-Y), Exposed DSL (ADR-0014) — ADR-0004 100% executado |
 | Quality gate 97% | JaCoCo threshold elevado para 97% em todos os módulos — gate mais rigoroso do que na ADR original |
+| Mutation testing rounds 2–3 | Score PITest 38% → 54% → 63% (114/182 killed), threshold 35% → 45% → 58%. 365 testes. Deps: Exposed 1.3.0, Flyway 12.8.1, codecov-action v7 |
