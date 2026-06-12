@@ -16,8 +16,8 @@ Last updated: **June 10, 2026**.
 | `solid-principles` | SOLID | 8.9 | SRP e DIP bem aplicados em use cases e portas. Remoção de paths de compatibilidade reduziu acoplamento. |
 | `fp-oo-kotlin` | Functional Kotlin | 9.1 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. Kotlin 2.4.0 + Arrow-kt 2.2.3. |
 | `refactoring` | Code Health | 9.0 | Cleanup de compatibilidade concluído — `Column → Step` (PRs #87–#91), refs por objeto, suite de testes rebuild. |
-| `testing-and-observability` | Test Quality | 9.7 | 276 testes (115 domain, 40 usecases, 36 persistence, 85 http_api) com gate JaCoCo ≥ 96%. Property-based testing via Kotest: 22 testes validam invariantes de domínio com 1 000 inputs aleatórios cada. Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification (GAP-K ✅). PITest mutation testing no `domain/` (GAP-L ✅). Domain Events publicados e testados (GAP-H ✅). |
-| `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 96% + PITest mutation testing + Kotest property testing executados em CI. Codecov integrado. Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS (daemon Java 21). |
+| `testing-and-observability` | Test Quality | 9.7 | 284 testes (115 domain, 40 usecases, 42 persistence, 87 http_api) com gate JaCoCo ≥ 97%. Property-based testing via Kotest: 22 testes validam invariantes de domínio com 1 000 inputs aleatórios cada. Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification (GAP-K ✅). PITest mutation testing no `domain/` (GAP-L ✅). Domain Events publicados e testados (GAP-H ✅). |
+| `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 97% + PITest mutation testing + Kotest property testing executados em CI. Codecov integrado. Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS (daemon Java 21). |
 | `openapi-quality` | API Docs | 9.0 | Specs OpenAPI completas em todas as rotas — exemplos de body, X-Request-ID em todos os response codes, query/path param examples, Bearer schema (GAP-N ✅). |
 | `db-migrations` | Schema Management | 8.8 | Flyway schema coerente com domínio (`steps`, `organizations`). Blobs JSON em `simulation_states` e `daily_snapshots` — evolução pendente (GAP-M). |
 | `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Context Map documentado — 3 BCs atuais + 2 candidatos a extração (GAP-T ✅). |
@@ -33,18 +33,19 @@ Last updated: **June 10, 2026**.
 
 ## Cobertura JaCoCo (atual)
 
-Medição em **June 10, 2026** — Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS. 276 testes executados.
+Medição em **June 11, 2026** — Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS. 284 testes executados.
 
 | Módulo | Cobertura | Testes |
 |---|---|---|
 | `domain` | 97.07% | 115 |
 | `usecases` | 100.00% | 40 |
-| `sql_persistence` | 96.79% | 36 |
-| `http_api` | 96.71% | 85 |
+| `sql_persistence` | 97.28% | 42 |
+| `http_api` | 97.01% | 87 |
 
-> Gate mínimo: **96%** por módulo. `http_api` exclui lambdas sintéticas geradas pelo DSL do Ktor
+> Gate mínimo: **97%** por módulo. `http_api` exclui lambdas sintéticas geradas pelo DSL do Ktor
 > (`*RoutesKt$*`, `plugins/*Kt$*`) analogamente a `$inlined$` e `$Companion` — infraestrutura de framework,
-> não lógica de negócio.
+> não lógica de negócio. `sql_persistence` exclui `DatabaseFactory.class` (singleton de infraestrutura
+> com paths de threading/cleanup não alcançáveis em testes unitários — análogo a `MainKt.class` no `http_api`).
 
 ---
 
@@ -69,7 +70,7 @@ Baseline medido em **March 26, 2026** — foco em `com.kanbanvision.domain.simul
 
 - Terminologia de domínio consistente no código e persistência (`Step`, `Organization`, `CardState`).
 - Relações core com OO refs — sem shortcuts por string id em agregados.
-- Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 96% + PITest mutation testing + Kotest property tests + Codecov.
+- Gates de CI robustos: Detekt + KtLint + JaCoCo ≥ 97% + PITest mutation testing + Kotest property tests + Codecov.
 - 276 testes: unitários puros, property-based (Kotest), integração (zonky), rota (Ktor testApplication), contrato (Pact).
 - Domain Events completos: `DomainEvent` sealed class + `EventPublisherPort` + `MicrometerEventPublisher`.
 - Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification + CI archiving.
@@ -141,6 +142,6 @@ Use esta página como snapshot de execução. ADR-0004 é a fonte de decisões e
 | Refactors #87–#91 | Column→Step, OO refs, suite comportamental rebuild — domínio mais expressivo |
 | Documentação | Wiki alinhado com código atual, C4 + class + sequence diagrams |
 | Excelência (P4 parcial) | Context Map, ServiceClass 4 classes, OpenAPI completo, PITest mutation baseline |
-| Stack upgrade | Kotlin 2.4.0, Ktor 3.5.0, Java 25 LTS, Arrow-kt 2.2.3 — qualidade mantida ≥ 96% |
+| Stack upgrade | Kotlin 2.4.0, Ktor 3.5.0, Java 25 LTS, Arrow-kt 2.2.3 — qualidade mantida ≥ 97% |
 | Domínio (P3 completo) | Domain Events (GAP-H), Contract Tests Pact (GAP-K) — P3 100% concluído |
 | Property testing | Kotest property-based testing — 22 testes, 1 000 iterações cada, invariantes de domínio |

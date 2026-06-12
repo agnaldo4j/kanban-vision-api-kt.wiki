@@ -86,10 +86,10 @@ Requer PostgreSQL em execução com as variáveis `DATABASE_*` configuradas.
 |---|---|---|
 | `domain` | Unitários puros + **Kotest property-based** (sem mocks, sem framework) | 115 |
 | `usecases` | Unitários com portas mockadas (MockK) | 40 |
-| `sql_persistence` | Integração com PostgreSQL embarcado (zonky) | 36 |
-| `http_api` | Ktor `testApplication` + Koin + Pact consumer/provider | 85 |
+| `sql_persistence` | Integração com PostgreSQL embarcado (zonky) | 42 |
+| `http_api` | Ktor `testApplication` + Koin + Pact consumer/provider | 87 |
 
-**Total: 276 testes.** Quality gate: **JaCoCo ≥ 96% por módulo**. Nunca reduzir thresholds para passar PRs.
+**Total: 284 testes.** Quality gate: **JaCoCo ≥ 97% por módulo**. Nunca reduzir thresholds para passar PRs.
 
 ### Property-based Testing (Kotest)
 
@@ -119,7 +119,7 @@ Executados por CI e por `./gradlew testAll`:
 
 - **Detekt** (`warningsAsErrors=true`) — zero violações
 - **KtLint** — zero erros de formatação
-- **JaCoCo** — ≥ 96% de cobertura de instruções por módulo
+- **JaCoCo** — ≥ 97% de cobertura de instruções por módulo
 - **Testes** — todos os testes passando
 - **PITest** — mutation testing no `domain/` (opt-in via `./gradlew :domain:pitest`, threshold 35% como baseline)
 
