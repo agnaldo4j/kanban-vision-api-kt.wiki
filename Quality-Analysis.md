@@ -21,8 +21,8 @@ Last updated: **June 19, 2026**. ADR-0004 integralmente executado + ADR-0018 imp
 | `openapi-quality` | API Docs | 9.0 | Specs OpenAPI completas em todas as rotas — exemplos de body, X-Request-ID em todos os response codes, query/path param examples, Bearer schema (GAP-N ✅). |
 | `db-migrations` | Schema Management | 9.1 | Flyway schema coerente com domínio (`steps`, `organizations`). JSONB nativo em `simulation_states.state_json` e `daily_snapshots.snapshot_json` — GAP-M ✅ (ADR-0013, PR #148). Flyway como Kubernetes Job pré-deploy — GAP-Y ✅ (`MigrationMainKt`, `FLYWAY_ENABLED=false`, kustomize secret ref, PR #149). |
 | `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Context Map documentado — 3 BCs atuais + 2 candidatos a extração (GAP-T ✅). |
-| `local-and-production-environment` | Infra Readiness | 9.0 | Docker multi-stage + docker-compose + Kubernetes manifests maduros. `startupProbe` K8s pendente. |
-| `opentelemetry` | Observability | 8.8 | Prometheus + Grafana + Tempo + OTel Java Agent 2.14.0 integrados. `traceId`/`spanId` visíveis no JSON. Pattern texto dev não inclui `traceId` (fix pendente). OpenTelemetry API 1.47.0. |
+| `local-and-production-environment` | Infra Readiness | 9.1 | Docker multi-stage + docker-compose + Kubernetes manifests maduros. `startupProbe` presente no Deployment (`failureThreshold: 12`, `periodSeconds: 5`, `httpGet /health/live`). |
+| `opentelemetry` | Observability | 8.9 | Prometheus + Grafana + Tempo + OTel Java Agent 2.14.0 integrados. `traceId`/`spanId` visíveis no JSON e no pattern texto dev (`[tid=%X{traceId}] [sid=%X{spanId}]`). OpenTelemetry API 1.47.0. |
 | `evolutionary-change` | Change Management | 8.8 | Workflow incremental com políticas explícitas, protocolo 1-gap-por-sessão e J-curve tolerances. |
 | `adr` | Decision Records | 9.5 | ADR-0005 a ADR-0018 aceitas e vinculadas ao roadmap. ADR-0004 (roadmap de gaps) integralmente executado — todos os ciclos P1–P4 concluídos. ADR-0014: Exposed DSL substituiu JDBC raw em `sql_persistence`. ADR-0018 ✅ implementada — GAP-AA #160, GAP-AB #166, GAP-AC #168, GAP-AD #169 (concluída 2026-06-19). |
 | `c4-model` | Architecture Docs | 8.8 | Wiki inclui C4 + diagramas de classes + diagramas de sequência, atualizados após PRs #87–#91. |
@@ -116,13 +116,6 @@ Foco em `com.kanbanvision.domain.simulation.*` — STRONGER mutators.
 | GAP-AC | N | ✅ Done | `EngineContext` imutável — pipeline retorna `Pair<List<Card>, List<Movement>>` (PR #168) |
 | GAP-AD | M | ✅ Done | `Decision` sealed hierarchy — elimina 4 null-guards, PITest +5% (PR #169) |
 
-### Fixes pendentes
-
-| Fix | Descrição |
-|---|---|
-| startupProbe | Adicionar ao `k8s/03-deployment.yml` |
-| traceId text appender | Adicionar `traceId`/`spanId` ao pattern texto do logback |
-
 ---
 
 ## Próximos Passos
@@ -132,8 +125,6 @@ ADR-0004 e ADR-0018 concluídos. **Board completamente vazio.** Os itens abaixo 
 | Tópico | Estado atual | Ação sugerida |
 |---|---|---|
 | Mutation score | 68% (129/188) no SimulationEngine | Survivors concentrados em lambdas bytecode de `calculateMetrics` — progressão para 75%+ |
-| startupProbe K8s | Ausente no `k8s/03-deployment.yml` | Fix simples — próximo PR |
-| traceId no appender de texto | Pattern dev não inclui `traceId`/`spanId` | Fix simples — logback.xml |
 | GAP-R | Descartado por condição de ativação (build 16s) | Reativar se build > 2min após novo módulo Gradle |
 | Nova ADR | Próximo ciclo de excelência | Definir com usuário — board está limpo |
 
