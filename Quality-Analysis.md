@@ -1,6 +1,6 @@
 # Quality Analysis
 
-Last updated: **June 19, 2026**. ADR-0004 integralmente executado + ADR-0018 implementada (GAP-AA–AD) — FP+OO domain purity ciclo concluído.
+Last updated: **June 19, 2026**. ADR-0004 integralmente executado + ADR-0018 implementada (GAP-AA–AD) + GAP-AE mergeado — domain/model sub-packages (kanban, organization, simulation).
 
 **Overall score: 9.4 / 10**
 
@@ -12,7 +12,7 @@ Last updated: **June 19, 2026**. ADR-0004 integralmente executado + ADR-0018 imp
 |---|---|---|---|
 | `ddd` | Domain Modeling | 9.5 | Domínio alinhado em torno de `Organization`, `Simulation`, `Scenario`, `Board`, `Step`, `Card`. Relações usam OO refs (`BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef`) — sem atalhos por id em agregados core. `Board` é Aggregate Root real (GAP-I ✅). Domain Events via sealed class `DomainEvent` + `EventPublisherPort` + `MicrometerEventPublisher` (GAP-H ✅). `Decision` como sealed interface hierárquica — padrão DDD value object com type-safety garantida pelo compilador (GAP-AD ✅). |
 | `clean-architecture` | Layering | 9.5 | Fluxo de dependência claro (`http_api → usecases → domain`). Ports em `usecases/repositories/`. ForbiddenImport Detekt impede acesso direto a `Jdbc*Repository` fora do `AppModule` (GAP-S ✅). |
-| `screaming-architecture` | Package Intent | 8.8 | Módulos comunicam intenção; rotas agrupadas por capacidade de negócio. `Decision` sealed hierarchy expressa domínio de simulação no nível de tipo — `Decision.MoveItem`, `BlockItem`, `UnblockItem`, `AddItem` comunicam intenção sem payload stringly-typed (GAP-AD ✅). |
+| `screaming-architecture` | Package Intent | 9.0 | Módulos comunicam intenção; rotas agrupadas por capacidade de negócio. `Decision` sealed hierarchy expressa domínio de simulação no nível de tipo (GAP-AD ✅). `domain/model/` sub-dividido em `kanban/`, `organization/`, `simulation/` — 27 classes organizadas por contexto semântico; `Refs.kt` retém apenas os 4 value types de referência sem ciclo de pacotes (GAP-AE ✅, PR #171). |
 | `solid-principles` | SOLID | 8.9 | SRP e DIP bem aplicados em use cases e portas. Remoção de paths de compatibilidade reduziu acoplamento. |
 | `fp-oo-kotlin` | Functional Kotlin | 9.5 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. Kotlin 2.4.0 + Arrow-kt 2.2.3. ADR-0018 ✅ implementada: `orderTodoByPriority` 4 classes Burrows (GAP-AA), `Card.consumeEffort` pura sem default `Instant.now()` (GAP-AB), `SimulationEngine` pipeline imutável `Pair<List<Card>, List<Movement>>` sem `MutableList` partilhada (GAP-AC), `Decision` sealed hierarchy elimina 4 null-guards `payload["key"] ?: return` (GAP-AD). |
 | `refactoring` | Code Health | 9.0 | Cleanup de compatibilidade concluído — `Column → Step` (PRs #87–#91), refs por objeto, suite de testes rebuild. |
@@ -116,11 +116,17 @@ Foco em `com.kanbanvision.domain.simulation.*` — STRONGER mutators.
 | GAP-AC | N | ✅ Done | `EngineContext` imutável — pipeline retorna `Pair<List<Card>, List<Movement>>` (PR #168) |
 | GAP-AD | M | ✅ Done | `Decision` sealed hierarchy — elimina 4 null-guards, PITest +5% (PR #169) |
 
+### Screaming Architecture (concluído)
+
+| Gap | Tipo | Status | Descrição |
+|---|---|---|---|
+| GAP-AE | N | ✅ Done | `domain/model/` sub-packages — `kanban/`, `organization/`, `simulation/`; `toRef()` como métodos de instância; ciclo root↔sub-packages eliminado (PR #171) |
+
 ---
 
 ## Próximos Passos
 
-ADR-0004 e ADR-0018 concluídos. **Board completamente vazio.** Os itens abaixo são melhorias incrementais sem bloqueio de produção:
+ADR-0004, ADR-0018 e GAP-AE concluídos. **Board completamente vazio.** Os itens abaixo são melhorias incrementais sem bloqueio de produção:
 
 | Tópico | Estado atual | Ação sugerida |
 |---|---|---|
@@ -156,3 +162,4 @@ Use esta página como snapshot de execução. ADR-0004 é a fonte de decisões e
 | Quality gate 97% | JaCoCo threshold elevado para 97% em todos os módulos — gate mais rigoroso do que na ADR original |
 | Mutation testing rounds 2–3 | Score PITest 38% → 54% → 63% (114/182 killed), threshold 35% → 45% → 58%. 365 testes. Deps: Exposed 1.3.0, Flyway 12.8.1, codecov-action v7 |
 | ADR-0018 — FP+OO domain purity | `Decision` sealed hierarchy, `Card.consumeEffort` pura, `SimulationEngine` pipeline imutável, scheduling Burrows 4 classes. PITest 63% → 68% (129/188). 390 testes. Score geral 9.3 → 9.4. |
+| GAP-AE — Screaming Architecture | `domain/model/` sub-dividido em `kanban/`, `organization/`, `simulation/` (27 classes, 100 arquivos). `toRef()` convertido para métodos de instância — elimina ciclo root↔sub-packages. `screaming-architecture` 8.8 → 9.0. |
