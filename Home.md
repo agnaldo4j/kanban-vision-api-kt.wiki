@@ -8,21 +8,24 @@
 
 | Item | Estado |
 |---|---|
-| Score de qualidade | **9.2 / 10** |
-| Cobertura JaCoCo | ≥ 97% por módulo (`domain 97.07%`, `usecases 100%`, `sql_persistence 97.28%`, `http_api 97.01%`) |
+| Score de qualidade | **9.4 / 10** |
+| Cobertura JaCoCo | ≥ 97% por módulo (`domain 97.85%`, `usecases 100%`, `sql_persistence 97.14%`, `http_api 97.07%`) |
 | Violações Detekt / KtLint | 0 |
 | Ciclo P1 — Hardening | ✅ Concluído (GAP-A, GAP-B, GAP-C) |
 | Ciclo P2 — Operações | ✅ Concluído (GAP-D, GAP-E, GAP-F, GAP-G, GAP-U, GAP-V) |
 | Ciclo P3 — Domínio | ✅ Concluído (GAP-W → GAP-O → GAP-P → GAP-Q → GAP-S → GAP-I → GAP-J → GAP-H → GAP-K) |
 | Ciclo P4 — Excelência | ✅ Concluído (GAP-T → GAP-X → GAP-N → GAP-L → GAP-M → GAP-Y; GAP-R descartado) |
 | ADR-0004 | ✅ Todos os 20 gaps executados ou descartados com justificativa |
+| ADR-0018 — FP+OO Domain Purity | ✅ Concluído (GAP-AA → GAP-AB → GAP-AC → GAP-AD) |
 
 ### Últimas entregas notáveis
 
 | PR | Mudança |
 |---|---|
-| #148 | GAP-M — JSONB nativo em `simulation_states` + `daily_snapshots` (ADR-0013) |
-| #149 | GAP-Y — Flyway como Kubernetes Job pré-deploy (`MigrationMainKt`, `FLYWAY_ENABLED=false`) |
+| #169 | GAP-AD — `Decision` sealed hierarchy: elimina null-guards, PITest 63% → 68% (ADR-0018) |
+| #168 | GAP-AC — `SimulationEngine` pipeline imutável: `Pair<List<Card>, List<Movement>>` por fase |
+| #166 | GAP-AB — `Card.consumeEffort` pura: remove `Instant.now()` default |
+| #160 | GAP-AA — `orderTodoByPriority` 4 classes de serviço Burrows (EXPEDITE > FIXED_DATE > STANDARD > INTANGIBLE) |
 | #151 | Quality gate elevado: JaCoCo ≥ 97% em todos os módulos |
 | #143–145 | Kotest property-based testing — 22 testes, 1 000 iterações por propriedade |
 | #135 | GAP-K — Contract Tests Pact JVM 4.6.17 — 5 consumer pacts + provider verification |

@@ -140,7 +140,7 @@ class Card {
   +advance() Card
   +block() Card
   +moveTo(step, pos) Card
-  +consumeEffort(ability, pts) Card
+  +consumeEffort(ability, pts, now) Card
   +incrementAge() Card
 }
 
@@ -223,12 +223,26 @@ class ServiceClass {
   INTANGIBLE
 }
 
-class DecisionType {
-  <<enumeration>>
-  MOVE_ITEM
-  BLOCK_ITEM
-  UNBLOCK_ITEM
-  ADD_ITEM
+class Decision {
+  <<interface sealed>>
+}
+
+class Decision_MoveItem {
+  +cardId: String
+}
+
+class Decision_BlockItem {
+  +cardId: String
+  +reason: String
+}
+
+class Decision_UnblockItem {
+  +cardId: String
+}
+
+class Decision_AddItem {
+  +title: String
+  +serviceClass: ServiceClass
 }
 
 class MovementType {
@@ -282,6 +296,12 @@ Card --> CardState
 Card --> ServiceClass
 Ability --> AbilityName
 Ability --> Seniority
+
+Decision_MoveItem ..|> Decision
+Decision_BlockItem ..|> Decision
+Decision_UnblockItem ..|> Decision
+Decision_AddItem ..|> Decision
+Decision_AddItem --> ServiceClass
 ```
 
 ---
@@ -308,14 +328,19 @@ stateDiagram-v2
 SimulationEngine.runDay(simulation, decisions, seed) → SimulationResult
 ```
 
-**Fluxo de execução por dia:**
-1. Aplicar decisões do usuário (`MOVE_ITEM`, `BLOCK_ITEM`, `UNBLOCK_ITEM`, `ADD_ITEM`)
-2. Auto-avançar cards `TODO` respeitando WIP limit
-3. Executar workers por step (order: posição do step → id do worker)
+**Fluxo de execução por dia — pipeline imutável (GAP-AC ✅):**
+
+Cada fase retorna `Pair<List<Card>, List<Movement>>`; `runDay` acumula movimentos com `+` (list concatenation) sem estado partilhado:
+
+1. `applyDecisions(cards, board, decisions, day, rng)` — aplica `Decision.MoveItem`, `BlockItem`, `UnblockItem`, `AddItem`
+2. `autoAdvance(cards, wipLimit, day, rng)` — avança cards `TODO` respeitando WIP limit; usa `orderTodoByPriority` (GAP-AA ✅)
+3. Executar workers por step (order: posição do step → id do worker); `Card.consumeEffort(ability, pts, now)` recebe `now` explicitamente (GAP-AB ✅)
 4. Envelhecer cards não-DONE (`incrementAge`)
 5. Calcular `FlowMetrics` (throughput, WIP, blocked, aging)
 6. Gerar `DailySnapshot` com movimentos e métricas
 7. Retornar `SimulationResult` (simulation atualizada + snapshot)
+
+`Decision` é uma sealed interface com subtipos tipados (GAP-AD ✅) — elimina null-guards `payload["cardId"] ?: return` do engine.
 
 Porta de abstração em `usecases/`: `SimulationEnginePort` — implementada por `DefaultSimulationEngine`.
 
@@ -335,12 +360,15 @@ Porta de abstração em `usecases/`: `SimulationEnginePort` — implementada por
 4. Cards avançam somente após completar esforço remanescente do step atual.
 
 ### Classes de serviço (Burrows — Kanban From the Inside)
+
+Scheduling implementado via `orderTodoByPriority` — ordem `EXPEDITE > FIXED_DATE > STANDARD > INTANGIBLE` (GAP-AA ✅):
+
 | Classe | Prioridade | Comportamento |
 |--------|-----------|---------------|
-| `EXPEDITE` | Máxima | Bypassa WIP limit |
-| `DATE_DRIVEN` | Alta | Urgência cresce com aproximação do prazo _(GAP-X pendente)_ |
-| `STANDARD` | Normal | Ordem FIFO padrão |
-| `INTANGIBLE` | Baixa | Tech debt, melhorias de DX _(GAP-X pendente)_ |
+| `EXPEDITE` | Máxima | Bypassa WIP limit; sempre na frente da fila |
+| `DATE_DRIVEN` | Alta | Segunda prioridade — urgência deadline-driven |
+| `STANDARD` | Normal | Ordem aleatória (shuffled) dentro da classe |
+| `INTANGIBLE` | Baixa | Cede a todas as outras classes; tech debt e melhorias de DX |
 
 ### Identidade e auditabilidade
 - Todo objeto implementa `Domain`: `id: String` (UUID) + `audit: Audit`.
