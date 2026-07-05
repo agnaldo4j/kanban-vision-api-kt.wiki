@@ -19,7 +19,7 @@ flowchart LR
 | Grafana + Alertmanager | `observability/grafana/*` |
 | Grafana Tempo (traces) | `observability/tempo.yml` |
 | OpenTelemetry Java Agent | Dockerfile stage `otel-agent` |
-| Logback JSON / texto | `http_api/src/main/resources/logback.xml` |
+| Logback JSON / texto | `http_api/src/main/resources/logback.xml` + `logback-{text,json}.xml` (seleção via `<include>` por `LOG_FORMAT`) |
 
 ---
 
@@ -116,12 +116,17 @@ Acesso ao Tempo via Grafana → Explore → Datasource: Tempo.
 
 ## Logs Estruturados
 
-Formato controlado por `LOG_FORMAT`:
+Formato controlado por `LOG_FORMAT`, que seleciona o arquivo incluído pelo `logback.xml`
+(`<include resource="logback-${LOG_FORMAT:-text}.xml"/>`):
 
-| Valor | Formato | Uso |
-|---|---|---|
-| `json` | Logstash JSON encoder | Produção (Loki, CloudWatch, Datadog) |
-| qualquer outro | Texto `%d [%thread] %-5level [rid=%X{requestId}] - %msg` | Desenvolvimento |
+| Valor | Arquivo | Formato | Uso |
+|---|---|---|---|
+| `json` | `logback-json.xml` | Logstash JSON encoder | Produção (Loki, CloudWatch, Datadog) |
+| qualquer outro | `logback-text.xml` | Texto com `[rid=…] [tid=…] [sid=…]` | Desenvolvimento |
+
+> **Pitfall (corrigido no GAP-AR, PR #225)**: o logback 1.5.x **removeu** o suporte a `<if>`
+> condicional (Janino). O condicional antigo era ignorado em silêncio e NENHUM root logger era
+> configurado — a aplicação rodava completamente muda. Nunca reintroduzir `<if>` no logback.xml.
 
 ### MDC keys propagadas pela API
 
@@ -133,6 +138,7 @@ Formato controlado por `LOG_FORMAT`:
 | `traceId` | OTel Java Agent — injetado automaticamente (visível no JSON) |
 | `spanId` | OTel Java Agent — injetado automaticamente (visível no JSON) |
 
-> **Nota:** No modo texto (desenvolvimento), apenas `requestId` aparece no pattern. `traceId` e `spanId` são visíveis somente no formato JSON ou no Grafana Tempo. Correção do pattern texto pendente (card no board: *fix: traceId/spanId no text appender do logback.xml*).
+> **Nota:** o pattern texto inclui `rid`/`tid`/`sid` — `traceId`/`spanId` só têm valor com o
+> OTel Java Agent ativo (no compose sempre está; via `./gradlew :http_api:run` ficam vazios).
 
 O header `X-Request-ID` é retornado em todas as respostas e reutilizado quando enviado na requisição.

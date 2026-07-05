@@ -4,15 +4,15 @@
 
 | Tool | Version | Notes |
 |---|---|---|
-| Java | 21 (Temurin) | Daemon Gradle — `export JAVA_HOME=$(/usr/libexec/java_home -v 21)` |
-| Java | 25 LTS | Target de compilação — provisionado automaticamente via Foojay toolchain |
+| Java | 25 LTS (Temurin via SDKMAN) | **Único JDK** para daemon, toolchain e runtime (ADR-0024) — `sdk env` lê o `.sdkmanrc` |
 | Kotlin | 2.4.0 | Via Gradle wrapper — não instalar separado |
 | Docker | 20+ | Para full stack local |
-| Gradle | 8.14.5 (Wrapper `./gradlew`) | Não usar Gradle global |
+| Gradle | 9.6.1 (Wrapper `./gradlew`) | Não usar Gradle global |
+| k6 | 2.x (`brew install k6`) | Opcional — load tests ([Performance Load Testing](Performance-Load-Testing)) |
 
-> **Java 21 para o daemon, Java 25 para o código.** O Kotlin 2.4.0 exige Java 21 no daemon do Gradle
-> (incompatibilidade com a biblioteca bundled do IntelliJ). O Foojay toolchain resolver provisiona
-> automaticamente o JDK 25 para compilação e runtime. Erros de build causados por Java ≠ 21 no daemon.
+> **Um único Java 25** desde a ADR-0024: o Detekt 2.x eliminou o antigo bloqueio que exigia
+> daemon em Java 21. Não use `/usr/libexec/java_home` no macOS — o JDK 25 vive no SDKMAN,
+> não no registro da JVM. Configuration cache ativo (`org.gradle.configuration-cache=true`).
 
 ---
 
@@ -176,11 +176,12 @@ import arrow.core.raise.raise
 
 ### Versão do Java
 
-O daemon Gradle deve rodar com Java 21. Com Java 25 como `JAVA_HOME`, o Kotlin 2.4.0 lança `NoClassDefFoundError` ao tentar carregar a biblioteca bundled do IntelliJ.
+Daemon, toolchain e runtime usam o **mesmo JDK 25** (ADR-0024 — o antigo pin de Java 21 era
+limitação do Detekt 1.23.8, removida no Detekt 2.x). Use `sdk env` na raiz do repositório.
 
 ```bash
 # Verificar versão atual do daemon
-java -version          # deve mostrar 21.x
+java -version          # deve mostrar 25.x
 ./gradlew --version    # confirma JVM do Gradle
 ```
 
@@ -194,5 +195,5 @@ java -version          # deve mostrar 21.x
 | `/health/ready` retorna `503` | DB indisponível | Verificar `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` |
 | Falhas KtLint | Drift de formatação | Executar `./gradlew ktlintFormat` |
 | Coverage gate falha | Testes insuficientes | Adicionar testes; não reduzir threshold |
-| Falha de build Gradle | Java ≠ 21 no daemon | Configurar `JAVA_HOME` para Java 21 (`sdk env`) |
+| Falha de build Gradle | Java ≠ 25 no daemon | `sdk env` na raiz (usa o `.sdkmanrc`, JDK 25 via SDKMAN) |
 | Detekt violation | Novo código viola regra | Corrigir código — nunca editar `detekt.yml` |

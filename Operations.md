@@ -120,6 +120,13 @@ flowchart LR
     Build -->|tag v*| PushTag[Push GHCR\nsha-short + version + latest]
 ```
 
+### Workflow: Load Test (manual) — ADR-0027
+
+`.github/workflows/load-test.yml` (`workflow_dispatch` — **nunca gate de PR**): escolhe o perfil
+(`smoke` 1 VU/30s ou `baseline` 20 VUs/4min), sobe o compose, seeda a organização de teste,
+roda o k6 e publica `k6-summary.json` como artifact (30 dias). Recomendado antes de release/tag.
+O baseline oficial é medido localmente — ver [Performance Load Testing](Performance-Load-Testing).
+
 ---
 
 ## Environment Variables

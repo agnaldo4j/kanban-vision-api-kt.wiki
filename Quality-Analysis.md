@@ -1,6 +1,6 @@
 # Quality Analysis
 
-Last updated: **July 5, 2026**. Ciclo P6 em andamento (origem: [auditoria 2026-07](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/audit-2026-07.md), snapshot ISO/IEC 25010): GAP-AN ✅ (Detekt 2 + daemon Java 25, ADR-0024) → GAP-AO ✅ (SBOM + SCA, ADR-0025 — ver [Security Supply Chain](Security-Supply-Chain)) → GAP-AP ✅ (PITest em `usecases`) → GAP-AQ 🔄 (Konsist, ADR-0026 — ver [Architecture Fitness Functions](Architecture-Fitness-Functions)) → GAP-AR pendente.
+Last updated: **July 5, 2026**. **Ciclo P6 completo** (origem: [auditoria 2026-07](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/audit-2026-07.md), snapshot ISO/IEC 25010; PRs #213–#225): GAP-AN ✅ (Detekt 2 + daemon Java 25, ADR-0024) → GAP-AO ✅ (SBOM + SCA, ADR-0025 — [Security Supply Chain](Security-Supply-Chain)) → GAP-AP ✅ (PITest em `usecases`) → GAP-AQ ✅ (Konsist, ADR-0026 — [Architecture Fitness Functions](Architecture-Fitness-Functions)) → GAP-AR ✅ (k6 + baseline p95, ADR-0027 — [Performance Load Testing](Performance-Load-Testing)). Próximo ciclo exige nova auditoria.
 
 **Overall score: 9.4 / 10** _(scorecard 18 skills medido em 2026-06-19; a medição vigente por dimensão ISO 25010 vive em `docs/quality/`)_
 
@@ -17,12 +17,12 @@ Last updated: **July 5, 2026**. Ciclo P6 em andamento (origem: [auditoria 2026-0
 | `fp-oo-kotlin` | Functional Kotlin | 9.5 | `Either<DomainError, T>`, modelos imutáveis e validação explícita usados consistentemente. Kotlin 2.4.0 + Arrow-kt 2.2.3. ADR-0018 ✅ implementada: `orderTodoByPriority` 4 classes Burrows (GAP-AA), `Card.consumeEffort` pura sem default `Instant.now()` (GAP-AB), `SimulationEngine` pipeline imutável `Pair<List<Card>, List<Movement>>` sem `MutableList` partilhada (GAP-AC), `Decision` sealed hierarchy elimina 4 null-guards `payload["key"] ?: return` (GAP-AD). |
 | `refactoring` | Code Health | 9.0 | Cleanup de compatibilidade concluído — `Column → Step` (PRs #87–#91), refs por objeto, suite de testes rebuild. |
 | `testing-and-observability` | Test Quality | 9.7 | 390 testes (175 domain, 59 usecases, 44 persistence, 112 http_api) com gate JaCoCo ≥ 97%. Property-based testing via Kotest: 22 testes validam invariantes de domínio com 1 000 inputs aleatórios cada. Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification (GAP-K ✅). PITest mutation testing no `domain/` (GAP-L ✅) — score 68% (129/188 killed), threshold 58%. Domain Events publicados e testados (GAP-H ✅). ADR-0018: null-guards eliminados → 15 novos mutantes mortos. |
-| `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 97% + PITest mutation testing + Kotest property testing executados em CI. Codecov integrado. Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS (daemon Java 21). |
+| `kotlin-quality-pipeline` | CI Gates | 9.7 | Detekt 2.0.0-alpha.5 + KtLint 1.5.0 + JaCoCo ≥ 97% + PITest (gates 58%/55%) + Konsist + Kotest property testing executados em CI. Codecov integrado. Kotlin 2.4.0 + Ktor 3.5.1 + Java 25 LTS único (daemon incluso — ADR-0024). |
 | `openapi-quality` | API Docs | 9.0 | Specs OpenAPI completas em todas as rotas — exemplos de body, X-Request-ID em todos os response codes, query/path param examples, Bearer schema (GAP-N ✅). |
 | `db-migrations` | Schema Management | 9.1 | Flyway schema coerente com domínio (`steps`, `organizations`). JSONB nativo em `simulation_states.state_json` e `daily_snapshots.snapshot_json` — GAP-M ✅ (ADR-0013, PR #148). Flyway como Kubernetes Job pré-deploy — GAP-Y ✅ (`MigrationMainKt`, `FLYWAY_ENABLED=false`, kustomize secret ref, PR #149). |
 | `microservices-modular-monolith` | Module Boundaries | 8.4 | Monólito modular com boundaries claros. Context Map documentado — 3 BCs atuais + 2 candidatos a extração (GAP-T ✅). |
 | `local-and-production-environment` | Infra Readiness | 9.1 | Docker multi-stage + docker-compose + Kubernetes manifests maduros. `startupProbe` presente no Deployment (`failureThreshold: 12`, `periodSeconds: 5`, `httpGet /health/live`). |
-| `opentelemetry` | Observability | 8.9 | Prometheus + Grafana + Tempo + OTel Java Agent 2.14.0 integrados. `traceId`/`spanId` visíveis no JSON e no pattern texto dev (`[tid=%X{traceId}] [sid=%X{spanId}]`). OpenTelemetry API 1.47.0. |
+| `opentelemetry` | Observability | 8.9 | Prometheus + Grafana + Tempo + OTel Java Agent 2.29.0 integrados. `traceId`/`spanId` visíveis no JSON e no pattern texto dev (`[tid=%X{traceId}] [sid=%X{spanId}]`). OpenTelemetry API 1.63.0. |
 | `evolutionary-change` | Change Management | 8.8 | Workflow incremental com políticas explícitas, protocolo 1-gap-por-sessão e J-curve tolerances. |
 | `adr` | Decision Records | 9.5 | ADR-0005 a ADR-0018 aceitas e vinculadas ao roadmap. ADR-0004 (roadmap de gaps) integralmente executado — todos os ciclos P1–P4 concluídos. ADR-0014: Exposed DSL substituiu JDBC raw em `sql_persistence`. ADR-0018 ✅ implementada — GAP-AA #160, GAP-AB #166, GAP-AC #168, GAP-AD #169 (concluída 2026-06-19). |
 | `c4-model` | Architecture Docs | 8.8 | Wiki inclui C4 + diagramas de classes + diagramas de sequência, atualizados após PRs #87–#91. |
@@ -75,6 +75,16 @@ STRONGER mutators; gate por módulo via `mutationThreshold` no Gradle. O CI roda
 
 ---
 
+## Performance (baseline k6 — GAP-AR)
+
+Primeira medição de performance efficiency (2026-07-05, docker compose local, M2 Pro):
+**1.644 req/s, 0% falhas, p95 22ms** (create 13,8ms · run_day 21,5ms · list 32ms).
+Detalhes e política: [Performance Load Testing](Performance-Load-Testing) ·
+fonte da verdade: [`docs/quality/performance-baseline-2026-07.md`](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/performance-baseline-2026-07.md).
+Thresholds do k6 são sinal executável — mudança exige nova medição documentada (ADR-0027).
+
+---
+
 ## Pontos Fortes
 
 - Terminologia de domínio consistente no código e persistência (`Step`, `Organization`, `CardState`).
@@ -85,7 +95,8 @@ STRONGER mutators; gate por módulo via `mutationThreshold` no Gradle. O CI roda
 - Contract tests Pact JVM 4.6.17: 5 consumer pacts + provider verification + CI archiving.
 - Comportamento determinístico da simulação reforçado por seeding estável de workers.
 - Baseline de observabilidade completo: métricas, traces, logs estruturados e correlação de requests.
-- Stack atualizado: Kotlin 2.4.0, Ktor 3.5.0, Java 25 LTS, MockK 1.14.9, Detekt 1.23.8, Arrow-kt 2.2.3.
+- Stack atualizado: Kotlin 2.4.0, Ktor 3.5.1, Java 25 LTS único, MockK 1.14.11, Detekt 2.0.0-alpha.5, Arrow-kt 2.2.3.
+- Supply chain (SBOM + SCA), fitness functions de arquitetura (Konsist) e baseline de performance (k6) como gates/sinais de CI — ciclo P6.
 - OpenAPI completo: exemplos concretos, X-Request-ID em todos os response codes, Bearer schema.
 - Context Map documentado: 3 bounded contexts identificados com padrões de integração.
 - ADR-0018 ✅ FP+OO domain purity: `Decision` sealed hierarchy, `Card.consumeEffort` pura, `SimulationEngine` pipeline imutável, scheduling Burrows 4 classes. PITest 63% → 68%.

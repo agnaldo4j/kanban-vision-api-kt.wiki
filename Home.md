@@ -17,12 +17,13 @@
 | Ciclo P4 — Excelência | ✅ Concluído (GAP-T → GAP-X → GAP-N → GAP-L → GAP-M → GAP-Y; GAP-R descartado) |
 | ADR-0004 | ✅ Todos os 20 gaps executados ou descartados com justificativa |
 | ADR-0018 — FP+OO Domain Purity | ✅ Concluído (GAP-AA → GAP-AB → GAP-AC → GAP-AD) |
-| Ciclo P6 — Auditoria 2026-07 | 🔄 Em andamento: GAP-AN ✅ (Detekt 2 + daemon Java 25) → GAP-AO ✅ (SBOM+SCA) → GAP-AP ✅ (PITest usecases) → GAP-AQ 🔄 (Konsist, PR #221) → GAP-AR pendente |
+| Ciclo P6 — Auditoria 2026-07 | ✅ **Completo** (PRs #213–#225): GAP-AN (Detekt 2 + daemon Java 25) → GAP-AO (SBOM+SCA) → GAP-AP (PITest usecases) → GAP-AQ (Konsist) → GAP-AR (k6 + baseline p95) |
 
 ### Últimas entregas notáveis
 
 | PR | Mudança |
 |---|---|
+| #224–225 | GAP-AR — Load tests k6 + baseline p95 (1.644 req/s, 0% falhas) e 5 fixes de runtime do fat JAR (ADR-0027) |
 | #220–221 | GAP-AQ — Fitness functions de arquitetura: Konsist 0.17.3, 8 regras executáveis no CI (ADR-0026) |
 | #219 | GAP-AP — PITest em `usecases`: baseline 60%, gate 55%; report de PR por módulo |
 | #216–217 | GAP-AO — Supply chain: SBOM CycloneDX + gate SCA osv-scanner bloqueando a imagem (ADR-0025) |
@@ -63,19 +64,20 @@ flowchart LR
 
 | Concern | Tecnologia |
 |---|---|
-| HTTP | Ktor 3.5.0 (Netty) |
+| HTTP | Ktor 3.5.1 (Netty) — rotas versionadas em `/api/v1` |
 | Autenticação | JWT Bearer (`ktor-server-auth-jwt`) |
 | Rate Limiting | 100 req/min por IP (`ktor-server-rate-limit`) |
 | Serialização | kotlinx.serialization |
-| DI | Koin 4.1.1 |
-| ORM | Exposed DSL 1.1.1 + HikariCP 7.0.2 |
-| Migrations | Flyway 10 |
+| DI | Koin 4.2.2 |
+| ORM | Exposed DSL 1.3.1 + HikariCP 7.1.0 |
+| Migrations | Flyway 12.10.0 |
 | DB | PostgreSQL |
 | Métricas | Micrometer + Prometheus |
 | Tracing | OpenTelemetry Java Agent + Grafana Tempo |
 | Logs | SLF4J + Logback + logstash-logback-encoder (JSON) |
 | Tipos funcionais | Arrow-kt (Either, Raise, zipOrAccumulate) |
-| Testes | JUnit Jupiter 6.0.3 + MockK 1.14.9 + zonky embedded PostgreSQL + Kotest property + Pact JVM 4.7.1 |
+| Testes | JUnit Jupiter 6.1.1 + MockK 1.14.11 + zonky embedded PostgreSQL + Kotest property + Pact JVM 4.7.3 |
+| Load testing | k6 2.x — scripts em `load/`, baseline em `docs/quality/` ([detalhes](Performance-Load-Testing)) |
 | Mutation | PITest 1.25.3 (STRONGER mutators) — gates: `domain` 58%, `usecases` 55% |
 | Fitness functions | Konsist 0.17.3 — módulo test-only `architecture/` ([detalhes](Architecture-Fitness-Functions)) |
 | Supply chain | SBOM CycloneDX 3.2.4 + SCA osv-scanner v2 — gate bloqueante ([detalhes](Security-Supply-Chain)) |
@@ -103,6 +105,7 @@ flowchart LR
 | [Quality Analysis](Quality-Analysis) | Scorecard 18 skills, roadmap de gaps |
 | [Security Supply Chain](Security-Supply-Chain) | SBOM CycloneDX, SCA osv-scanner, política de exceções |
 | [Architecture Fitness Functions](Architecture-Fitness-Functions) | Konsist — as 8 regras, como rodar e como evoluir |
+| [Performance Load Testing](Performance-Load-Testing) | k6 — jornada, perfis, baseline p95 e workflow manual |
 
 ---
 
@@ -113,6 +116,7 @@ flowchart LR
 - [CI Pipeline](https://github.com/agnaldo4j/kanban-vision-api-kt/actions)
 - [ADR-0004 — Quality Gaps Roadmap](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/adr/ADR-0004-avaliacao-qualidade-gaps-priorizados.md)
 - [Explicit Policies](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/politicas-explicitas.md)
+- [Performance Baseline 2026-07](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/performance-baseline-2026-07.md)
 
 ---
 
