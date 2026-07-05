@@ -22,6 +22,10 @@ http_api → sql_persistence   (apenas wiring via Koin AppModule)
 
 Nunca: `domain → usecases`, `domain → http_api`, `usecases → http_api`.
 
+> **Enforçada por fitness functions** (ADR-0026): a Regra de Dependência, a pureza do `domain`
+> e o placement dos ports são testes Konsist no módulo `architecture/` — rodam no `testAll` e
+> falham o CI. Detalhes: [Architecture Fitness Functions](Architecture-Fitness-Functions).
+
 ---
 
 ## Visão C4 — Containers

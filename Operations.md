@@ -87,20 +87,34 @@ Workflow: `.github/workflows/ci.yml`
 
 ```mermaid
 flowchart LR
-    Push[Push / PR] --> Setup[Setup Java 21]
-    Setup --> Test[./gradlew testAll\nDetekt + KtLint + JaCoCo + testes]
-    Test --> Upload[Upload artefatos\ntests · detekt · jacoco]
-    Upload --> Comment[PR comments\nDetekt summary · JaCoCo diff]
+    Push[Push / PR] --> Setup[Setup Java 25]
+    Setup --> Test[./gradlew testAll\nDetekt 2 + KtLint + JaCoCo\n+ testes + Konsist]
+    Test --> Pit[./gradlew pitestAll\nPITest domain 58% · usecases 55%]
+    Pit --> Upload[Upload artefatos\ntests · detekt · jacoco · pitest]
+    Upload --> Comment[PR comments\nDetekt · JaCoCo · PITest\n· Architecture Fitness]
     Comment --> Codecov[Upload Codecov]
+```
+
+### Job: Supply Chain (SBOM + SCA) — ADR-0025
+
+Paralelo ao Quality Gates ([detalhes](Security-Supply-Chain)):
+
+```mermaid
+flowchart LR
+    Push2[Push / PR] --> BOM[./gradlew cyclonedxBom\nSBOM CycloneDX]
+    BOM --> Art[Artifact sbom-cyclonedx]
+    BOM --> OSV[osv-scanner vs OSV.dev\ngate bloqueante]
+    OSV --> Rep[PR comment\nSupply Chain Report]
 ```
 
 ### Job: Build & Push Image
 
-Executa após Quality Gates:
+Executa após **Quality Gates ✅ e Supply Chain ✅** — nenhuma imagem é publicada sem os dois gates:
 
 ```mermaid
 flowchart LR
     QG[Quality Gates ✅] --> Build[Docker build]
+    SC[Supply Chain ✅] --> Build
     Build -->|PR| NoPush[Sem push\nvalida Dockerfile]
     Build -->|main push| Push[Push GHCR\nsha-short + latest]
     Build -->|tag v*| PushTag[Push GHCR\nsha-short + version + latest]

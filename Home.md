@@ -4,7 +4,7 @@
 
 ---
 
-## Status do Projeto (junho 2026)
+## Status do Projeto (julho 2026)
 
 | Item | Estado |
 |---|---|
@@ -17,11 +17,16 @@
 | Ciclo P4 — Excelência | ✅ Concluído (GAP-T → GAP-X → GAP-N → GAP-L → GAP-M → GAP-Y; GAP-R descartado) |
 | ADR-0004 | ✅ Todos os 20 gaps executados ou descartados com justificativa |
 | ADR-0018 — FP+OO Domain Purity | ✅ Concluído (GAP-AA → GAP-AB → GAP-AC → GAP-AD) |
+| Ciclo P6 — Auditoria 2026-07 | 🔄 Em andamento: GAP-AN ✅ (Detekt 2 + daemon Java 25) → GAP-AO ✅ (SBOM+SCA) → GAP-AP ✅ (PITest usecases) → GAP-AQ 🔄 (Konsist, PR #221) → GAP-AR pendente |
 
 ### Últimas entregas notáveis
 
 | PR | Mudança |
 |---|---|
+| #220–221 | GAP-AQ — Fitness functions de arquitetura: Konsist 0.17.3, 8 regras executáveis no CI (ADR-0026) |
+| #219 | GAP-AP — PITest em `usecases`: baseline 60%, gate 55%; report de PR por módulo |
+| #216–217 | GAP-AO — Supply chain: SBOM CycloneDX + gate SCA osv-scanner bloqueando a imagem (ADR-0025) |
+| #213–215 | GAP-AN — Detekt 2.0.0-alpha.5, daemon Gradle em Java 25 e configuration cache (ADR-0024) |
 | #169 | GAP-AD — `Decision` sealed hierarchy: elimina null-guards, PITest 63% → 68% (ADR-0018) |
 | #168 | GAP-AC — `SimulationEngine` pipeline imutável: `Pair<List<Card>, List<Movement>>` por fase |
 | #166 | GAP-AB — `Card.consumeEffort` pura: remove `Instant.now()` default |
@@ -71,12 +76,14 @@ flowchart LR
 | Logs | SLF4J + Logback + logstash-logback-encoder (JSON) |
 | Tipos funcionais | Arrow-kt (Either, Raise, zipOrAccumulate) |
 | Testes | JUnit Jupiter 6.0.3 + MockK 1.14.9 + zonky embedded PostgreSQL + Kotest property + Pact JVM 4.7.1 |
-| Mutation | PITest 1.25.3 (STRONGER mutators) — baseline 38%, threshold 35% |
+| Mutation | PITest 1.25.3 (STRONGER mutators) — gates: `domain` 58%, `usecases` 55% |
+| Fitness functions | Konsist 0.17.3 — módulo test-only `architecture/` ([detalhes](Architecture-Fitness-Functions)) |
+| Supply chain | SBOM CycloneDX 3.2.4 + SCA osv-scanner v2 — gate bloqueante ([detalhes](Security-Supply-Chain)) |
 | OpenAPI | ktor-openapi 5.7.0 + ktor-swagger-ui 5.7.0 |
-| Qualidade | Detekt 1.23.8 + KtLint 1.5.0 + JaCoCo ≥ 97% + Codecov |
+| Qualidade | Detekt 2.0.0-alpha.5 (`dev.detekt`) + KtLint 1.5.0 + JaCoCo ≥ 97% + Codecov |
 | Containers | Docker multi-stage (`eclipse-temurin:25-jre`) + docker-compose + Kubernetes |
 | CI/CD | GitHub Actions → GHCR — build+push em merge + tag |
-| Java | 25 LTS (compilação/runtime) — daemon Gradle: Java 21 |
+| Java | 25 LTS — um único JDK para daemon Gradle, toolchain e runtime (ADR-0024) |
 
 ---
 
@@ -94,6 +101,8 @@ flowchart LR
 | [Observability](Observability) | Prometheus, Grafana, Tempo, OTel, logs estruturados |
 | [Operations](Operations) | Docker, Kubernetes, CI/CD, variáveis de ambiente |
 | [Quality Analysis](Quality-Analysis) | Scorecard 18 skills, roadmap de gaps |
+| [Security Supply Chain](Security-Supply-Chain) | SBOM CycloneDX, SCA osv-scanner, política de exceções |
+| [Architecture Fitness Functions](Architecture-Fitness-Functions) | Konsist — as 8 regras, como rodar e como evoluir |
 
 ---
 
@@ -110,6 +119,6 @@ flowchart LR
 ## Project at a Glance
 
 ```
-Kotlin 2.4.0 · Ktor 3.5.0 · Arrow-kt 2.2.3 · Koin 4.1.1 · PostgreSQL · Flyway · Exposed DSL
-Detekt + KtLint + JaCoCo ≥ 97% + PITest + Kotest + Pact · Java 25 LTS · Docker · Kubernetes · OTel
+Kotlin 2.4.0 · Ktor 3.5.1 · Arrow-kt 2.2.3 · Koin 4.2.2 · PostgreSQL · Flyway · Exposed DSL
+Detekt 2 + KtLint + JaCoCo ≥ 97% + PITest + Konsist + Kotest + Pact · SBOM + SCA · Java 25 LTS · Docker · K8s · OTel
 ```

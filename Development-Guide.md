@@ -18,16 +18,15 @@
 
 ## Local Setup
 
-### 1. Configure Java 21 (daemon Gradle)
+### 1. Configure Java 25 (daemon + toolchain + runtime — ADR-0024)
 
 ```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 21)
-# ou via gradle.properties:
-# org.gradle.java.home=/path/to/java21
-
-# Com sdkman (recomendado — .sdkmanrc no repositório):
+# Com sdkman (recomendado — .sdkmanrc no repositório aponta java=25.0.3-tem):
 sdk env
 ```
+
+> Desde a ADR-0024 (Detekt 2.x), um único JDK 25 serve daemon Gradle, toolchain e runtime.
+> Não use `/usr/libexec/java_home` no macOS — o JDK vive no SDKMAN, não no registro da JVM.
 
 ### 2. Run full stack (recomendado)
 
@@ -72,10 +71,18 @@ Requer PostgreSQL em execução com as variáveis `DATABASE_*` configuradas.
 ./gradlew :http_api:buildFatJar                       # gera fat JAR
 ./gradlew ktlintFormat                                # auto-fix de formatação
 
-# Mutation testing (opt-in — lento, não faz parte do testAll)
-./gradlew :domain:pitest                              # PITest no SimulationEngine
-./gradlew pitestAll                                   # PITest em todos os módulos
-# Relatório: domain/build/reports/pitest/index.html
+# Fitness functions de arquitetura (Konsist — também rodam dentro do testAll)
+./gradlew :architecture:test                          # ~3s; 8 regras (ADR-0026)
+
+# Mutation testing (opt-in — lento, não faz parte do testAll; obrigatório no CI)
+./gradlew :domain:pitest                              # gate 58% (SimulationEngine)
+./gradlew :usecases:pitest                            # gate 55% (GAP-AP)
+./gradlew pitestAll                                   # domain + usecases
+# Relatórios: <módulo>/build/reports/pitest/index.html
+
+# Supply chain (SBOM + SCA — ver wiki Security-Supply-Chain)
+./gradlew cyclonedxBom                                # SBOM em build/reports/cyclonedx/bom.json
+osv-scanner scan source --config=osv-scanner.toml -L build/reports/cyclonedx/bom.json
 ```
 
 ---

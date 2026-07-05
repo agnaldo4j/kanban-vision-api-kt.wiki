@@ -1,8 +1,8 @@
 # Quality Analysis
 
-Last updated: **June 19, 2026**. ADR-0004 integralmente executado + ADR-0018 implementada (GAP-AA–AD) + GAP-AE mergeado — domain/model sub-packages (kanban, organization, simulation).
+Last updated: **July 5, 2026**. Ciclo P6 em andamento (origem: [auditoria 2026-07](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/audit-2026-07.md), snapshot ISO/IEC 25010): GAP-AN ✅ (Detekt 2 + daemon Java 25, ADR-0024) → GAP-AO ✅ (SBOM + SCA, ADR-0025 — ver [Security Supply Chain](Security-Supply-Chain)) → GAP-AP ✅ (PITest em `usecases`) → GAP-AQ 🔄 (Konsist, ADR-0026 — ver [Architecture Fitness Functions](Architecture-Fitness-Functions)) → GAP-AR pendente.
 
-**Overall score: 9.4 / 10**
+**Overall score: 9.4 / 10** _(scorecard 18 skills medido em 2026-06-19; a medição vigente por dimensão ISO 25010 vive em `docs/quality/`)_
 
 ---
 
@@ -51,7 +51,9 @@ Medição em **June 19, 2026** — Kotlin 2.4.0 + Ktor 3.5.0 + Java 25 LTS. 390 
 
 ## Mutation Testing (PITest)
 
-Foco em `com.kanbanvision.domain.simulation.*` — STRONGER mutators.
+STRONGER mutators; gate por módulo via `mutationThreshold` no Gradle. O CI roda `./gradlew pitestAll` e publica report por módulo no PR.
+
+### `domain` — foco `com.kanbanvision.domain.simulation.*`
 
 | Round | Data | Mortos | Score | Threshold | Ação |
 |---|---|---|---|---|---|
@@ -59,6 +61,12 @@ Foco em `com.kanbanvision.domain.simulation.*` — STRONGER mutators.
 | Round 2 | Jun 11, 2026 | 98/182 | 54% | 45% | Guard tests + métricas com asserções precisas |
 | Round 3 | Jun 12, 2026 | 114/182 | 63% | 58% | Success paths: block/unblock/addItem + ordering + mixed metrics |
 | ADR-0018 (GAP-AD) | Jun 19, 2026 | 129/188 | **68%** | **58%** | Null-guards eliminados por sealed hierarchy — 15 novos mutantes mortos |
+
+### `usecases` — todos os use cases (GAP-AP, PR #219)
+
+| Round | Data | Mortos | Score | Threshold | Ação |
+|---|---|---|---|---|---|
+| Baseline (GAP-AP) | Jul 5, 2026 | 159/264 | **60%** | **55%** | Gate instalado no baseline medido (score PITest conta TIMED_OUT como kill); subida gradual em gaps futuros |
 
 > ADR-0018 (GAP-AD): `Decision` sealed interface eliminou 4 ocorrências de `payload["cardId"] ?: return` do `SimulationEngine`.
 > Esses null-guards eram os principais survivors do PITest (mutantes que sobreviviam por falta de injeção de payloads ausentes).
