@@ -1,144 +1,128 @@
 # Observability
 
+Three pillars — metrics, traces, structured logs — plus health checks and alerts. Tracing runs on the **OpenTelemetry SDK + library instrumentation, with no javaagent** (ADR-0031), which is what makes the [GraalVM Native Image](GraalVM) production build possible (a javaagent cannot instrument an AOT binary).
+
+---
+
 ## Stack
 
 ```mermaid
 flowchart LR
-    APP[kanban-vision-api] -->|/metrics| P[Prometheus]
-    APP -->|OTLP gRPC| T[Grafana Tempo]
-    APP -->|stdout JSON| L[Loki / stdout]
+    APP[kanban-vision-api] -->|/metrics scrape| P[Prometheus]
+    APP -->|OTLP gRPC / OTel SDK| T[Grafana Tempo]
+    APP -->|stdout JSON| Logs[stdout / log sink]
     P --> G[Grafana]
     T --> G
-    L --> G
 ```
 
-| Componente | Fonte |
+| Component | Source |
 |---|---|
 | Micrometer + Ktor Micrometer plugin | `http_api/plugins/Metrics.kt` |
-| Prometheus | `observability/prometheus.yml` |
-| Grafana + Alertmanager | `observability/grafana/*` |
+| OTel SDK + Ktor/JDBC library instrumentation | `http_api/plugins/Telemetry.kt` |
+| Prometheus | `observability/prometheus.yml` (+ `prometheus-alerts.yml`) |
 | Grafana Tempo (traces) | `observability/tempo.yml` |
-| OpenTelemetry Java Agent | Dockerfile stage `otel-agent` |
-| Logback JSON / texto | `http_api/src/main/resources/logback.xml` + `logback-{text,json}.xml` (seleção via `<include>` por `LOG_FORMAT`) |
+| Grafana dashboards / datasources | `observability/grafana/*` |
+| Logback JSON / text | `logback.xml` + `logback-{text,json}.xml` |
 
 ---
 
-## Métricas
+## Tracing — OTel SDK, no javaagent (ADR-0031)
 
-Endpoint Prometheus: `GET /metrics`
+`configureTelemetry()` (`http_api/plugins/Telemetry.kt`) builds the SDK with `AutoConfiguredOpenTelemetrySdk` (it reads the same `OTEL_*` env vars the agent used) and wires **library instrumentation**:
 
-### Métricas de domínio
+- **HTTP spans** — Ktor's `KtorServerTelemetry` plugin (`opentelemetry-ktor-3.0`): one SERVER span per request, route-named.
+- **JDBC spans** — `OpenTelemetryDriver.install(...)` + a URL rewrite to `jdbc:otel:` (`instrumentDatabaseConfig()`). The delegating driver means `sql_persistence` has **zero** OTel dependencies.
+- **Manual spans** — `SpanHelper.withSpan("…") { }` wraps a suspending block in an INTERNAL span, using `asContextElement()` to propagate context across thread hops.
 
-| Métrica | Tipo | Descrição |
+The SDK forces `otel.metrics.exporter=none` and `otel.logs.exporter=none` (metrics stay on Micrometer, logs on SLF4J). When `OTEL_TRACES_EXPORTER` (or `-Dotel.traces.exporter`) is unset or `none`, `configureTelemetry()` returns `null` and installs nothing — **zero cost**, which is the default in Kubernetes.
+
+```
+OTEL_TRACES_EXPORTER=otlp
+OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
+OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+OTEL_SERVICE_NAME=kanban-vision-api
+```
+
+Explore traces in Grafana → Explore → Tempo datasource.
+
+### Native-image context leak & the `disable.sfg` mitigation (GAP-BC)
+
+On the **native binary** under load, Ktor's `SuspendFunctionGun` can leave the previous request's OTel context bound to the Netty event-loop thread. The Instrumenter then suppresses new SERVER spans and requests chain into one giant trace. Root cause is upstream (KTOR-9431 — fixed on the JVM in Ktor 3.4.3; `opentelemetry-java-instrumentation#16430`), but it still reproduces in the native image.
+
+**Mitigation** — `-Dio.ktor.internal.disable.sfg=true` in the native `ENTRYPOINT`. Validated in the local Docker stack: trace isolation went from **14 / 5000** correct traces (default) to **5000 / 5000** with the flag, route names preserved, throughput unchanged. Evidence: `docs/quality/otel-context-leak-native-2026-07.md`. JVM safety net: `TelemetryContextIsolationTest`. Production is unaffected in practice — k8s runs with `OTEL_TRACES_EXPORTER=none` by default.
+
+---
+
+## Metrics
+
+Prometheus endpoint: `GET /metrics` (`text/plain; version=0.0.4`). Registered via `install(MicrometerMetrics)` with a `PrometheusMeterRegistry` (bound in `di/AppModule.kt`).
+
+| Metric | Type | Description |
 |---|---|---|
-| `kanban_simulation_days_executed_total` | Counter | Total de dias de simulação executados |
-
-### Métricas automáticas (Ktor + JVM + HikariCP)
-
-| Prefixo | Origem |
-|---|---|
-| `ktor_http_server_requests_seconds_*` | Ktor Micrometer plugin |
-| `jvm_*` | Micrometer JVM metrics |
-| `hikaricp_*` | HikariCP connection pool |
+| `kanban_simulation_days_executed_total` | Counter | Simulation days executed |
+| `ktor_http_server_requests_seconds_*` | Timer | HTTP request latency/count (Ktor plugin) |
+| `jvm_*` | — | JVM metrics (Micrometer binders) |
+| `hikaricp_*` | — | HikariCP pool |
+| DB circuit-breaker gauges | Gauge | `DbCircuitBreaker.bindMetrics()` (ADR-0020) |
 
 ---
 
-## Alertas Prometheus
+## Alerts
 
-Config: `observability/prometheus-alerts.yml`
+Config: `observability/prometheus-alerts.yml` (Prometheus at http://localhost:9090).
 
-| Alerta | Condição |
+| Alert | Condition |
 |---|---|
-| `HighHttpErrorRate` | Taxa HTTP 5xx > 5% |
-| `HighHttpLatencyP95` | p95 de latência > 2s |
+| `HighHttpErrorRate` | HTTP 5xx rate > 5% |
+| `HighHttpLatencyP95` | p95 latency > 2 s |
 | `HikariPoolExhaustion` | Connection pool > 90% |
-| `ServiceDown` | Target da API indisponível |
-
-Acesso: http://localhost:9090
+| `ServiceDown` | API target unreachable |
 
 ---
 
 ## Grafana
 
-Acesso: http://localhost:3000
+Access: http://localhost:3000. Auto-provisioned:
 
-Provisioning automático:
-
-| Tipo | Caminho |
+| Type | Path |
 |---|---|
-| Datasources | `observability/grafana/provisioning/datasources/*.yml` |
+| Datasources (`prometheus`, `tempo`) | `observability/grafana/provisioning/datasources/*.yml` |
 | Dashboard provider | `observability/grafana/provisioning/dashboards/dashboard.yml` |
 | Dashboard JSON | `observability/grafana/dashboards/kanban-vision-api.json` |
 
-Datasources provisionados:
+---
 
-| UID | Tipo |
+## Health checks
+
+`routes/HealthRoutes.kt`:
+
+| Endpoint | Meaning |
 |---|---|
-| `prometheus` | Prometheus |
-| `tempo` | Grafana Tempo |
+| `GET /health` | Legacy/compat |
+| `GET /health/live` | Liveness — 200 while the process is alive |
+| `GET /health/ready` | Readiness — **503** (without restart) if the DB circuit breaker is open or the DB is unreachable |
 
 ---
 
-## Tracing (OTel Java Agent + Tempo)
+## Structured logs
 
-O Dockerfile inclui o OpenTelemetry Java Agent em stage dedicado:
+`logback.xml` selects the format via `<include resource="logback-${LOG_FORMAT:-text}.xml"/>`:
 
-```dockerfile
-FROM eclipse-temurin:21-jre AS runtime
-COPY --from=otel-agent /app/opentelemetry-javaagent.jar /app/
-ENTRYPOINT ["java", "-javaagent:/app/opentelemetry-javaagent.jar", "-jar", "/app/app.jar"]
-```
-
-O agente instrumenta automaticamente:
-- **Ktor (Netty)** — span por requisição HTTP
-- **JDBC / HikariCP** — span por query SQL
-- **Logback bridge** — injeta `traceId` e `spanId` no MDC automaticamente
-
-Variáveis de ambiente (compose / K8s ConfigMap):
-
-```
-OTEL_EXPORTER_OTLP_ENDPOINT=http://tempo:4317
-OTEL_TRACES_EXPORTER=otlp
-OTEL_SERVICE_NAME=kanban-vision-api
-```
-
-### Span manual (SimulationRoutes)
-
-```kotlin
-withSpan("simulation.run_day") {
-    runDay.execute(command)
-}
-```
-
-Acesso ao Tempo via Grafana → Explore → Datasource: Tempo.
-
----
-
-## Logs Estruturados
-
-Formato controlado por `LOG_FORMAT`, que seleciona o arquivo incluído pelo `logback.xml`
-(`<include resource="logback-${LOG_FORMAT:-text}.xml"/>`):
-
-| Valor | Arquivo | Formato | Uso |
+| `LOG_FORMAT` | File | Format | Use |
 |---|---|---|---|
-| `json` | `logback-json.xml` | Logstash JSON encoder | Produção (Loki, CloudWatch, Datadog) |
-| qualquer outro | `logback-text.xml` | Texto com `[rid=…] [tid=…] [sid=…]` | Desenvolvimento |
+| `json` | `logback-json.xml` | Logstash JSON encoder | Production |
+| anything else | `logback-text.xml` | Text with `[rid=…] [tid=…] [sid=…]` | Development |
 
-> **Pitfall (corrigido no GAP-AR, PR #225)**: o logback 1.5.x **removeu** o suporte a `<if>`
-> condicional (Janino). O condicional antigo era ignorado em silêncio e NENHUM root logger era
-> configurado — a aplicação rodava completamente muda. Nunca reintroduzir `<if>` no logback.xml.
+Both wrap the console appender in `io.opentelemetry.instrumentation.logback.mdc.v1_0.OpenTelemetryAppender`, which injects `trace_id`/`span_id` into the MDC at runtime — this replaces the old javaagent log bridge (ADR-0031).
 
-### MDC keys propagadas pela API
+**MDC keys** — `requestId` (from `X-Request-ID`, echoed on every response), `simulationId`/`day` (injected by simulation handlers), and `trace_id` / `span_id`.
 
-| Key | Origem |
-|---|---|
-| `requestId` | `Observability.kt` — reusado do header `X-Request-ID` ou gerado |
-| `simulationId` | `SimulationRoutes.kt` — injetado nos handlers de simulação |
-| `day` | `SimulationRoutes.kt` — injetado no handler de run day e snapshot |
-| `traceId` | OTel Java Agent — injetado automaticamente (visível no JSON) |
-| `spanId` | OTel Java Agent — injetado automaticamente (visível no JSON) |
+> **Pitfall — snake_case MDC keys.** The real OTel MDC keys are `trace_id` and `span_id` (snake_case). The earlier camelCase (`traceId`/`spanId`) were silently empty — log↔trace correlation only started working once the keys matched (fixed alongside ADR-0031).
 
-> **Nota:** o pattern texto inclui `rid`/`tid`/`sid` — `traceId`/`spanId` só têm valor com o
-> OTel Java Agent ativo (no compose sempre está; via `./gradlew :http_api:run` ficam vazios).
+> **Pitfall — no Janino `<if>`.** Logback 1.5.x removed conditional `<if>` (Janino). An old conditional was silently ignored and left **no** root logger configured — the app ran completely mute. Never reintroduce `<if>` in `logback.xml`.
 
-O header `X-Request-ID` é retornado em todas as respostas e reutilizado quando enviado na requisição.
+---
+
+## References
+
+[Operations](Operations) · [GraalVM](GraalVM) · [Performance Load Testing](Performance-Load-Testing) · ADR-0031 · ADR-0009 (historical javaagent, superseded) · `/opentelemetry` skill

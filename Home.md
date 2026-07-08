@@ -1,128 +1,135 @@
 # Kanban Vision API — Documentation
 
-> Simulador de fluxo Kanban multi-organização via API REST, construído em Kotlin com Clean Architecture, Arrow-kt e Ktor.
+> Organization-scoped Kanban flow simulator exposed as a versioned REST API — built with Kotlin, Clean Architecture and Arrow-kt on Ktor, and shipped to production as a **GraalVM Native Image**.
 
 ---
 
-## Status do Projeto (julho 2026)
+## Project status (July 2026)
 
-| Item | Estado |
+| Item | State |
 |---|---|
-| Score de qualidade | **9.4 / 10** |
-| Cobertura JaCoCo | ≥ 97% por módulo (`domain 97.85%`, `usecases 100%`, `sql_persistence 97.14%`, `http_api 97.07%`) |
-| Violações Detekt / KtLint | 0 |
-| Ciclo P1 — Hardening | ✅ Concluído (GAP-A, GAP-B, GAP-C) |
-| Ciclo P2 — Operações | ✅ Concluído (GAP-D, GAP-E, GAP-F, GAP-G, GAP-U, GAP-V) |
-| Ciclo P3 — Domínio | ✅ Concluído (GAP-W → GAP-O → GAP-P → GAP-Q → GAP-S → GAP-I → GAP-J → GAP-H → GAP-K) |
-| Ciclo P4 — Excelência | ✅ Concluído (GAP-T → GAP-X → GAP-N → GAP-L → GAP-M → GAP-Y; GAP-R descartado) |
-| ADR-0004 | ✅ Todos os 20 gaps executados ou descartados com justificativa |
-| ADR-0018 — FP+OO Domain Purity | ✅ Concluído (GAP-AA → GAP-AB → GAP-AC → GAP-AD) |
-| Ciclo P6 — Auditoria 2026-07 | ✅ **Completo** (PRs #213–#225): GAP-AN (Detekt 2 + daemon Java 25) → GAP-AO (SBOM+SCA) → GAP-AP (PITest usecases) → GAP-AQ (Konsist) → GAP-AR (k6 + baseline p95) |
+| Quality score | **9.4 / 10** (18-skill scorecard — see [Quality Analysis](Quality-Analysis)) |
+| JaCoCo coverage | **≥ 98% per module** (ADR-0029) |
+| Detekt / KtLint violations | **0** (`warningsAsErrors`) |
+| Test suite | ~**501 tests** across 5 modules (JUnit 6.1.1 + MockK + Kotest 6.2.1 property tests + Pact) |
+| Production runtime | **GraalVM Native Image** — startup 0.12 s, ~74 MiB RSS, 326 MB image (ADR-0032) |
+| Observability | OTel SDK + library instrumentation, **no javaagent** (ADR-0031) |
+| Supply chain | CycloneDX SBOM + osv-scanner SCA blocking gate (ADR-0025) |
 
-### Últimas entregas notáveis
+### Delivery roadmap (high level)
 
-| PR | Mudança |
+The project evolved through hardening, operations, domain, and excellence cycles, then a quality audit (ISO/IEC 25010), and most recently the **GraalVM roadmap** — all merged to `main`:
+
+| Phase | Outcome |
 |---|---|
-| #224–225 | GAP-AR — Load tests k6 + baseline p95 (1.644 req/s, 0% falhas) e 5 fixes de runtime do fat JAR (ADR-0027) |
-| #220–221 | GAP-AQ — Fitness functions de arquitetura: Konsist 0.17.3, 8 regras executáveis no CI (ADR-0026) |
-| #219 | GAP-AP — PITest em `usecases`: baseline 60%, gate 55%; report de PR por módulo |
-| #216–217 | GAP-AO — Supply chain: SBOM CycloneDX + gate SCA osv-scanner bloqueando a imagem (ADR-0025) |
-| #213–215 | GAP-AN — Detekt 2.0.0-alpha.5, daemon Gradle em Java 25 e configuration cache (ADR-0024) |
-| #169 | GAP-AD — `Decision` sealed hierarchy: elimina null-guards, PITest 63% → 68% (ADR-0018) |
-| #168 | GAP-AC — `SimulationEngine` pipeline imutável: `Pair<List<Card>, List<Movement>>` por fase |
-| #166 | GAP-AB — `Card.consumeEffort` pura: remove `Instant.now()` default |
-| #160 | GAP-AA — `orderTodoByPriority` 4 classes de serviço Burrows (EXPEDITE > FIXED_DATE > STANDARD > INTANGIBLE) |
-| #151 | Quality gate elevado: JaCoCo ≥ 97% em todos os módulos |
-| #143–145 | Kotest property-based testing — 22 testes, 1 000 iterações por propriedade |
-| #135 | GAP-K — Contract Tests Pact JVM 4.6.17 — 5 consumer pacts + provider verification |
-| #134 | GAP-H — Domain Events: `DomainEvent` sealed class + `EventPublisherPort` + `MicrometerEventPublisher` |
+| Quality audit `P6` | Detekt 2 + Java 25 daemon (ADR-0024), SBOM/SCA (ADR-0025), PITest on `usecases`, Konsist fitness functions (ADR-0026), k6 baseline (ADR-0027) |
+| Excellence `P7` | Mutation testing on all 4 modules, property-based tests, security ForbiddenImports (ADR-0028), JaCoCo raised to 98% (ADR-0029) |
+| **GraalVM roadmap** | ADR-0030 (strategy) → ADR-0031 (observability without javaagent) → **ADR-0032 (Native Image in production)**. Production now runs two native binaries: the app and a dedicated migration binary. |
+
+> Progress is tracked only on [GitHub Project #6](https://github.com/users/agnaldo4j/projects/6) (ADR-0023). ADRs are immutable records of decisions; this wiki references them but never restates a decision.
 
 ---
 
-## Arquitetura em uma linha
+## Architecture in one line
 
 ```mermaid
 flowchart LR
-    Client[Cliente / Player] -->|HTTP + JWT Bearer| API[http_api\nKtor 3.5 REST + OpenAPI]
-    API --> UC[usecases\nCQS Application Layer]
-    UC --> D[domain\nEntidades + SimulationEngine]
-    UC --> SP[sql_persistence\nJDBC + HikariCP]
+    Client[Client / Player] -->|HTTP + JWT Bearer| API[http_api\nKtor 3.5 REST + OpenAPI]
+    API --> UC[usecases\nCQS application layer]
+    UC --> D[domain\nAggregates + SimulationEngine]
+    UC --> SP[sql_persistence\nJDBC + Exposed + HikariCP]
     SP --> PG[(PostgreSQL)]
 
     subgraph Observability
-      P[Prometheus] --> G[Grafana + Alertmanager]
-      T[Tempo OTel] --> G
+      P[Prometheus] --> G[Grafana]
+      T[Tempo] --> G
     end
 
     API -->|/metrics| P
-    API -->|OTLP| T
+    API -->|OTLP gRPC / OTel SDK| T
 ```
+
+Strict Dependency Rule (`domain ← usecases ← sql_persistence/http_api`) enforced in CI by [Konsist fitness functions](Architecture-Fitness-Functions). See [Architecture](Architecture) for the C4 view and module index.
 
 ---
 
-## Stack Técnico
+## Tech stack
 
-| Concern | Tecnologia |
+| Concern | Technology |
 |---|---|
-| HTTP | Ktor 3.5.1 (Netty) — rotas versionadas em `/api/v1` |
-| Autenticação | JWT Bearer (`ktor-server-auth-jwt`) |
-| Rate Limiting | 100 req/min por IP (`ktor-server-rate-limit`) |
-| Serialização | kotlinx.serialization |
+| Language / build | Kotlin 2.4.0 · Gradle 9.6.1 (config cache) · **Java 25 LTS** single JDK (ADR-0024) — see [JVM](JVM) |
+| Production runtime | **GraalVM Native Image** (AOT) — Oracle Linux 9 slim, 326 MB (ADR-0030/0032) — see [GraalVM](GraalVM) |
+| HTTP | Ktor 3.5.1 (Netty) — routes versioned under `/api/v1` (ADR-0022) |
+| Auth | JWT Bearer (`ktor-server-auth-jwt`) |
+| Rate limiting | 100 req/min per IP (`ktor-server-rate-limit`) |
+| Serialization | kotlinx.serialization |
 | DI | Koin 4.2.2 |
-| ORM | Exposed DSL 1.3.1 + HikariCP 7.1.0 |
-| Migrations | Flyway 12.10.0 |
-| DB | PostgreSQL |
-| Métricas | Micrometer + Prometheus |
-| Tracing | OpenTelemetry Java Agent + Grafana Tempo |
-| Logs | SLF4J + Logback + logstash-logback-encoder (JSON) |
-| Tipos funcionais | Arrow-kt (Either, Raise, zipOrAccumulate) |
-| Testes | JUnit Jupiter 6.1.1 + MockK 1.14.11 + zonky embedded PostgreSQL + Kotest property + Pact JVM 4.7.3 |
-| Load testing | k6 2.x — scripts em `load/`, baseline em `docs/quality/` ([detalhes](Performance-Load-Testing)) |
-| Mutation | PITest 1.25.3 (STRONGER mutators) — gates: `domain` 58%, `usecases` 55% |
-| Fitness functions | Konsist 0.17.3 — módulo test-only `architecture/` ([detalhes](Architecture-Fitness-Functions)) |
-| Supply chain | SBOM CycloneDX 3.2.4 + SCA osv-scanner v2 — gate bloqueante ([detalhes](Security-Supply-Chain)) |
-| OpenAPI | ktor-openapi 5.7.0 + ktor-swagger-ui 5.7.0 |
-| Qualidade | Detekt 2.0.0-alpha.5 (`dev.detekt`) + KtLint 1.5.0 + JaCoCo ≥ 97% + Codecov |
-| Containers | Docker multi-stage (`eclipse-temurin:25-jre`) + docker-compose + Kubernetes |
-| CI/CD | GitHub Actions → GHCR — build+push em merge + tag |
-| Java | 25 LTS — um único JDK para daemon Gradle, toolchain e runtime (ADR-0024) |
+| Persistence | Exposed DSL 1.3.1 + raw JDBC + HikariCP 7.1.0; Flyway 12.10.0 migrations; PostgreSQL |
+| Functional types | Arrow-kt 2.2.3 (Either, Raise, zipOrAccumulate) |
+| Metrics | Micrometer + Prometheus (`/metrics`) |
+| Tracing | OpenTelemetry SDK + library instrumentation → Grafana Tempo (**no javaagent** — ADR-0031) |
+| Logs | SLF4J + Logback + logstash JSON encoder (`LOG_FORMAT=json`); MDC `trace_id`/`span_id` |
+| Testing | JUnit 6.1.1 + MockK 1.14.11 + zonky embedded PostgreSQL + Kotest 6.2.1 property tests + Pact JVM 4.7.3 |
+| Mutation testing | PITest 1.25.3 (STRONGER) — gates `domain` 78 · `usecases` 55 · `sql_persistence` 65 · `http_api` 45 |
+| Fitness functions | Konsist 0.17.3 — test-only `architecture/` module (ADR-0026) |
+| Supply chain | CycloneDX SBOM 3.2.4 + osv-scanner v2 SCA — blocking gate (ADR-0025) |
+| Load testing | k6 2.x — `load/simulation-journey.js`, baselines in `docs/quality/` (ADR-0027) — see [Performance Load Testing](Performance-Load-Testing) |
+| Quality | Detekt 2.0.0-alpha.5 + KtLint 1.5.0 + JaCoCo ≥ 98% + Codecov |
+| Containers / orchestration | Docker multi-stage (native) + docker-compose + Kubernetes manifests |
+| CI/CD | GitHub Actions → GHCR (build + push on merge / tag) |
 
 ---
 
 ## Pages
 
+### Overview & usage
 | Page | Description |
 |---|---|
-| [Architecture](Architecture) | Visão C4, fluxo macro, índice de módulos |
-| [Architecture Domain](Architecture-Domain) | Entidades, OO refs, regras de negócio, diagramas de classes |
-| [Architecture Usecases](Architecture-Usecases) | Use cases de simulação, CQS, portas |
-| [Architecture HTTP API](Architecture-HTTP-API) | Rotas, plugins, DTOs, diagramas de sequência |
-| [Architecture SQL Persistence](Architecture-SQL-Persistence) | Repositórios JDBC, serializadores, schema |
-| [API Reference](API-Reference) | Endpoints, autenticação, erros, exemplos |
-| [Development Guide](Development-Guide) | Setup, comandos, quality gates, pitfalls |
-| [Observability](Observability) | Prometheus, Grafana, Tempo, OTel, logs estruturados |
-| [Operations](Operations) | Docker, Kubernetes, CI/CD, variáveis de ambiente |
-| [Quality Analysis](Quality-Analysis) | Scorecard 18 skills, roadmap de gaps |
-| [Security Supply Chain](Security-Supply-Chain) | SBOM CycloneDX, SCA osv-scanner, política de exceções |
-| [Architecture Fitness Functions](Architecture-Fitness-Functions) | Konsist — as 8 regras, como rodar e como evoluir |
-| [Performance Load Testing](Performance-Load-Testing) | k6 — jornada, perfis, baseline p95 e workflow manual |
+| [Architecture](Architecture) | C4 view, module map, Dependency Rule |
+| [API Reference](API-Reference) | Endpoints, JWT auth, error model, examples |
+| [Development Guide](Development-Guide) | Setup, commands, quality gates, pitfalls |
+
+### Architecture deep-dive
+| Page | Description |
+|---|---|
+| [Architecture Domain](Architecture-Domain) | Aggregates, `SimulationEngine`, value objects, invariants |
+| [Architecture Usecases](Architecture-Usecases) | CQS commands/queries, ports |
+| [Architecture HTTP API](Architecture-HTTP-API) | Routes, plugins, DTOs, error handling |
+| [Architecture SQL Persistence](Architecture-SQL-Persistence) | Exposed DSL, JDBC, Flyway, JSONB |
+| [Architecture Fitness Functions](Architecture-Fitness-Functions) | Konsist rules enforcing the architecture in CI |
+
+### Runtime & build
+| Page | Description |
+|---|---|
+| [JVM](JVM) | Java 25 single-JDK model, convention plugin, config cache, fat JAR, JIT |
+| [GraalVM](GraalVM) | Native Image in production, reachability metadata, AOT trade-offs |
+
+### Operations & quality
+| Page | Description |
+|---|---|
+| [Observability](Observability) | Metrics, OTel SDK traces, structured logs, health, Grafana stack |
+| [Operations](Operations) | Native Docker image, Kubernetes, CI/CD, env vars |
+| [Performance Load Testing](Performance-Load-Testing) | k6 journey, profiles, all baselines, JIT vs Native |
+| [Quality Analysis](Quality-Analysis) | 18-skill scorecard, gates, coverage |
+| [Security Supply Chain](Security-Supply-Chain) | SBOM, SCA, exception policy, security headers |
 
 ---
 
-## Quick Links
+## Quick links
 
-- [GitHub Repository](https://github.com/agnaldo4j/kanban-vision-api-kt)
+- [GitHub repository](https://github.com/agnaldo4j/kanban-vision-api-kt)
 - [Swagger UI](http://localhost:8080/swagger) _(local)_
-- [CI Pipeline](https://github.com/agnaldo4j/kanban-vision-api-kt/actions)
-- [ADR-0004 — Quality Gaps Roadmap](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/adr/ADR-0004-avaliacao-qualidade-gaps-priorizados.md)
-- [Explicit Policies](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/politicas-explicitas.md)
-- [Performance Baseline 2026-07](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/performance-baseline-2026-07.md)
+- [CI pipeline](https://github.com/agnaldo4j/kanban-vision-api-kt/actions)
+- [ADR index](https://github.com/agnaldo4j/kanban-vision-api-kt/tree/main/adr)
+- [Explicit policies](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/politicas-explicitas.md)
+- [Performance baselines](https://github.com/agnaldo4j/kanban-vision-api-kt/tree/main/docs/quality)
 
 ---
 
-## Project at a Glance
+## Project at a glance
 
 ```
-Kotlin 2.4.0 · Ktor 3.5.1 · Arrow-kt 2.2.3 · Koin 4.2.2 · PostgreSQL · Flyway · Exposed DSL
-Detekt 2 + KtLint + JaCoCo ≥ 97% + PITest + Konsist + Kotest + Pact · SBOM + SCA · Java 25 LTS · Docker · K8s · OTel
+Kotlin 2.4.0 · Ktor 3.5.1 · Arrow-kt 2.2.3 · Koin 4.2.2 · Exposed DSL · Flyway · PostgreSQL
+Java 25 LTS · GraalVM Native Image (production) · OTel SDK (no javaagent) · Docker · Kubernetes
+Detekt 2 + KtLint + JaCoCo ≥ 98% + PITest + Konsist + Kotest + Pact · CycloneDX SBOM + osv-scanner SCA
 ```

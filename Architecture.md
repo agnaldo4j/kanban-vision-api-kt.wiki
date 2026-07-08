@@ -1,51 +1,55 @@
 # Architecture
 
-Esta página é o índice da arquitetura por módulo.
+Hexagonal / Clean Architecture. This page is the cross-cutting index; each module has its own deep-dive.
 
-## Módulos
+## Modules
 
-- [Domain Module](Architecture-Domain) — entidades puras, regras de negócio, SimulationEngine
-- [Usecases Module](Architecture-Usecases) — use cases de simulação, CQS, portas
-- [SQL Persistence Module](Architecture-SQL-Persistence) — repositórios JDBC, serializadores, Flyway
-- [HTTP API Module](Architecture-HTTP-API) — rotas Ktor, plugins, DTOs, OpenAPI
+Five Gradle modules (`settings.gradle.kts`):
+
+- [Domain](Architecture-Domain) — pure Kotlin, aggregates and the `SimulationEngine` domain service (zero frameworks)
+- [Usecases](Architecture-Usecases) — CQS application layer, ports (repository interfaces)
+- [SQL Persistence](Architecture-SQL-Persistence) — Exposed DSL + JDBC + HikariCP, Flyway, JSONB
+- [HTTP API](Architecture-HTTP-API) — Ktor (Netty), plugins, DTOs, OpenAPI
+- [Architecture Fitness Functions](Architecture-Fitness-Functions) — test-only `architecture/` module (Konsist)
 
 ---
 
-## Regra de Dependência
+## The Dependency Rule
 
 ```
 http_api → usecases → domain
 sql_persistence → domain
-sql_persistence → usecases   (implementa portas)
-http_api → sql_persistence   (apenas wiring via Koin AppModule)
+sql_persistence → usecases   (implements ports)
+http_api → sql_persistence   (wiring only, via Koin AppModule)
 ```
 
-Nunca: `domain → usecases`, `domain → http_api`, `usecases → http_api`.
+Never: `domain → usecases`, `domain → http_api`, `usecases → http_api`.
 
-> **Enforçada por fitness functions** (ADR-0026): a Regra de Dependência, a pureza do `domain`
-> e o placement dos ports são testes Konsist no módulo `architecture/` — rodam no `testAll` e
-> falham o CI. Detalhes: [Architecture Fitness Functions](Architecture-Fitness-Functions).
+> **Enforced by fitness functions** (ADR-0026): the Dependency Rule, `domain` purity, and port placement are Konsist tests in the `architecture/` module — they run in `testAll` and fail CI. See [Architecture Fitness Functions](Architecture-Fitness-Functions).
+
+Package roots: `com.kanbanvision.domain`, `.usecases`, `.persistence`, `.httpapi`.
 
 ---
 
-## Visão C4 — Containers
+## C4 — container view
 
 ```mermaid
 flowchart LR
-    Player([Cliente / Player]) -->|HTTP REST + JWT| API
+    Player([Client / Player]) -->|HTTP REST + JWT| API
 
-    subgraph kanban-vision-api-kt
+    subgraph kanban-vision-api-kt [GraalVM Native Image · Oracle Linux 9 slim]
       API[http_api\nKtor 3.5 · Netty\nOpenAPI · JWT · Rate Limit]
       UC[usecases\nCQS · SimulationEnginePort]
-      DOM[domain\nBoard · Step · Card\nSimulation · SimulationEngine]
-      PER[sql_persistence\nJDBC · HikariCP\nFlyway migrations]
+      DOM[domain\nBoard · Simulation\nSimulationEngine]
+      PER[sql_persistence\nExposed · JDBC · HikariCP\nFlyway]
     end
 
     DB[(PostgreSQL)]
+    MIG[[kanban-vision-migrate\nnative migration binary]]
 
-    subgraph Observability Stack
+    subgraph Observability
       P[Prometheus]
-      G[Grafana\n+ Alertmanager]
+      G[Grafana]
       T[Grafana Tempo]
     end
 
@@ -53,21 +57,24 @@ flowchart LR
     UC --> DOM
     UC --> PER
     PER --> DB
+    MIG -->|Flyway| DB
 
-    API -->|/metrics OTLP| P
-    API -->|OTLP traces| T
+    API -->|/metrics| P
+    API -->|OTLP · OTel SDK| T
     P --> G
     T --> G
 ```
 
+Production is packaged as two native binaries (app + migration Job) — see [Operations](Operations) and [GraalVM](GraalVM). Tracing uses the OTel SDK, no javaagent ([Observability](Observability), ADR-0031).
+
 ---
 
-## Fluxo Macro de Requisição
+## Request flow
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Cliente
+    participant C as Client
     participant A as http_api
     participant U as usecases
     participant D as domain
@@ -78,18 +85,25 @@ sequenceDiagram
     A->>A: JWT validation + rate limit + MDC(requestId)
     A->>U: Command / Query
     U->>D: apply domain rules (Either<DomainError, T>)
-    U->>P: Repository operation
+    U->>P: repository operation
     P->>DB: SQL query / UPSERT
     DB-->>P: rows
     P-->>U: domain entity
     U-->>A: Either<DomainError, Result>
-    A-->>C: HTTP response + X-Request-ID header
+    A-->>C: HTTP response + X-Request-ID
 ```
 
 ---
 
-## Regras de Navegação
+## Conventions
 
-- O detalhamento técnico e diagramas de cada módulo ficam nas páginas de módulo.
-- Esta página permanece como índice e visão arquitetural transversal.
-- Qualquer mudança de boundary ou camada deve ser precedida de ADR (`/adr` skill).
+- Ports (repository interfaces) live in `usecases/repositories/`, **not** in `domain/`; implementations in `sql_persistence/repositories/`.
+- CQS: each use case takes one `Command` (mutates) or `Query` (reads) and exposes `execute(...): Either<DomainError, T>`.
+- Errors are typed (`Either<DomainError, T>` via Arrow); routes `.fold(...)` to HTTP.
+- Any boundary/layer change requires an ADR first (`/adr` skill; ADRs are immutable — ADR-0023).
+
+---
+
+## References
+
+[Architecture Domain](Architecture-Domain) · [Architecture Usecases](Architecture-Usecases) · [Architecture HTTP API](Architecture-HTTP-API) · [Architecture SQL Persistence](Architecture-SQL-Persistence) · [Architecture Fitness Functions](Architecture-Fitness-Functions)

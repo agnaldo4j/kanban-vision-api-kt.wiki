@@ -1,49 +1,65 @@
 # Architecture Fitness Functions (Konsist)
 
-> Decisão: [ADR-0026](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/adr/ADR-0026-fitness-functions-konsist.md) · Entrega: GAP-AQ (PRs [#220](https://github.com/agnaldo4j/kanban-vision-api-kt/pull/220), [#221](https://github.com/agnaldo4j/kanban-vision-api-kt/pull/221)) · Ciclo P6
+> Decision: [ADR-0026](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/adr/ADR-0026-fitness-functions-konsist.md).
 
-As invariantes da arquitetura hexagonal são **testes executáveis** (Konsist 0.17.3 + JUnit 5) no módulo test-only `architecture/`. Elas rodam dentro do `testAll` — violação estrutural **falha o CI**, não depende mais de revisão humana.
+The hexagonal-architecture invariants are **executable tests** (Konsist 0.17.3 + JUnit 5) in the test-only `architecture/` module. They run inside `testAll`, so a structural violation **fails CI** — it no longer depends on human review.
 
 ---
 
-## As 8 fitness functions
+## The four test classes
 
-| # | Regra | Suite |
-|---|---|---|
-| 1 | `domain` não depende de nenhuma outra camada | `HexagonalArchitectureTest` |
-| 2 | `usecases` depende somente de `domain` | `HexagonalArchitectureTest` |
-| 3 | `persistence` depende somente de `domain` + `usecases` | `HexagonalArchitectureTest` |
-| 4 | `httpApi` é a camada mais externa (pode depender das internas; ninguém depende dela) | `HexagonalArchitectureTest` |
-| 5 | `domain/src/main` não importa frameworks/infra (ktor, koin, exposed, java.sql, javax/jakarta, slf4j, kotlinx.serialization, hikari, flyway, micrometer) | `DomainPurityTest` |
-| 6 | Toda `interface *Repository` reside em `com.kanbanvision.usecases.repositories` (ports **nunca** no domain) | `PortsPlacementTest` |
-| 7 | Toda `class *Repository` reside em `com.kanbanvision.persistence.repositories` | `PortsPlacementTest` |
-| 8 | Toda implementação `*Repository` implementa um **port real** (interface de `usecases.repositories` — nome parecido não basta) | `PortsPlacementTest` |
+`architecture/src/test/kotlin/com/kanbanvision/architecture/`:
 
-A direção única das dependências (regras 1–4) também garante **ausência de ciclos entre camadas**. A exceção `http_api → sql_persistence` (wiring de DI no `AppModule`) é permitida na camada e restringida em granularidade de classe pelo Detekt `ForbiddenImport`.
+### `HexagonalArchitectureTest` — the Dependency Rule
+Four `Layer`s (`Domain`, `UseCases`, `Persistence`, `HttpApi`) with:
+- `domain` depends on nothing.
+- `usecases` depends only on `domain`.
+- `persistence` depends only on `domain` + `usecases`.
+- `httpApi` is outermost (may depend on all inner layers; nothing depends on it).
 
-## Como rodar
+The single dependency direction also guarantees **no cross-layer cycles**. The `http_api → sql_persistence` edge is allowed only for DI wiring in `AppModule` (see ConventionsTest).
+
+### `DomainPurityTest` — domain stays pure
+`domain/src/main` imports none of: `io.ktor.`, `org.koin.`, `org.jetbrains.exposed.`, `java.sql.`, `javax.`, `jakarta.`, `org.slf4j.`, `kotlinx.serialization.`, `com.zaxxer.`, `org.flywaydb.`, `io.micrometer.` (Arrow-kt is allowed as pure FP).
+
+### `PortsPlacementTest` — ports vs adapters
+- Every `interface *Repository` lives in `com.kanbanvision.usecases.repositories` (ports **never** in `domain`).
+- Every `class *Repository` lives in `com.kanbanvision.persistence.repositories`.
+- Every `*Repository` implementation implements a **real** port from `usecases.repositories` (a similar name is not enough).
+
+### `ConventionsTest` — project conventions (incl. the Jdbc rule, migrated from Detekt per ADR-0028)
+- Concrete `Jdbc*` / `Exposed*` repositories may be imported only in `di/AppModule.kt`.
+- Files in `httpapi.routes` may not import `com.kanbanvision.persistence`.
+- Every `*UseCase` exposes `execute` returning `Either<…>`.
+- Classes under `..commands` end in `Command`; under `..queries` end in `Query`.
+- Test functions use descriptive backtick names.
+
+> Detekt's `ForbiddenImport` now covers only **security** imports (`ObjectInputStream`, `MessageDigest` — ADR-0028); the "Jdbc-only-in-AppModule" rule moved to Konsist here because a rule-level Detekt `excludes` would also exempt AppModule from the security rules.
+
+---
+
+## Running
 
 ```bash
-./gradlew :architecture:test    # só as fitness functions (~3s)
-./gradlew testAll               # inclui :architecture:check
+./gradlew :architecture:test    # just the fitness functions (~3s)
+./gradlew testAll               # includes :architecture:check
 ```
 
-Cada PR recebe o comentário **Architecture Fitness Report** com a tabela regra-a-regra (publicado inclusive quando o gate quebra).
+Each PR gets an **Architecture Fitness Report** comment with the rule-by-rule table (posted even when the gate breaks).
 
-## Detalhes de implementação que importam
+## Implementation details that matter
 
-- **Escopo por fontes, não classpath**: `Konsist.scopeFromProduction()` varre os `src/main` do projeto inteiro por path — por isso o módulo `architecture/` não precisa depender dos demais. `assertTrue` lança exceção em lista vazia: escopo vazio nunca passa em silêncio.
-- **Correção de cache (requisito da ADR-0026)**: os `src/main` analisados são declarados como `inputs` da task `test` no `architecture/build.gradle.kts`. Sem isso, um PR que só muda `domain/` reutilizaria um resultado verde stale do build cache.
-- **JUnit Platform**: o Konsist requisita Platform 1.x (linha JUnit 5); o `junit-platform-launcher:6.1.1` explícito alinha o classpath (sem ele: `Failed to load JUnit Platform`).
-- **Dockerfile**: o módulo não entra na imagem, mas o `settings.gradle.kts` o inclui — o `COPY architecture/build.gradle.kts` existe só para a fase de configuração do Gradle.
+- **Scoped by sources, not classpath** — `Konsist.scopeFromProduction()` scans every module's `src/main` by path, so `architecture/` needs no project dependencies. `assertTrue` throws on an empty list: an empty scope never passes silently.
+- **Build-cache correctness (ADR-0026 requirement)** — the scanned `src/main` dirs are declared as `inputs` of the `test` task in `architecture/build.gradle.kts`. Without this, a PR touching only `domain/` would reuse a stale-green cached result.
+- **JUnit Platform** — Konsist needs Platform 1.x; an explicit `junit-platform-launcher` aligns the classpath.
 
-## Como adicionar uma nova regra
+## Adding a rule
 
-1. Escreva o teste em `architecture/src/test/kotlin/com/kanbanvision/architecture/` (arquivo novo se a suite passar de ~200 linhas — Detekt `LargeClass`).
-2. **Sanity negativo obrigatório**: sabote a regra localmente (ex.: proíba um import que existe) e confirme que o teste FALHA antes de confiar nele. Reverta.
-3. Regras partem do estado real do código — fitness function não deve nascer vermelha; se o estado atual viola a regra desejada, abra um gap para corrigir o código primeiro.
-4. Mudança de camadas/regra estrutural → nova ADR (a ADR-0026 cobre o mecanismo, não congela o conjunto de regras).
+1. Write the test in `architecture/src/test/kotlin/...` (new file if a suite passes ~200 lines — Detekt `LargeClass`).
+2. **Mandatory negative sanity check** — sabotage the rule locally and confirm the test FAILS before trusting it. Revert.
+3. Rules start from the real state of the code — a fitness function must not be born red; if current code violates the desired rule, fix the code first.
+4. Changing layers/structure requires a new ADR (ADR-0026 covers the mechanism, not the rule set).
 
-## Referências
+## References
 
-- [Konsist docs](https://docs.konsist.lemonappdev.com/) · [Architecture](Architecture) (Regra de Dependência) · `.claude/rules/architecture.md`
+[Konsist docs](https://docs.konsist.lemonappdev.com/) · [Architecture](Architecture) · ADR-0026 · ADR-0028

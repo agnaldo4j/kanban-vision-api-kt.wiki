@@ -1,144 +1,102 @@
-# Architecture HTTP API
+# Architecture — HTTP API
 
-## Responsabilidade
+`http_api` exposes the simulation domain over REST with Ktor (Netty). It wires DI, installs the cross-cutting plugins, versions routes under `/api/v1`, and maps `DomainError` to HTTP.
 
-O módulo `http_api` expõe o domínio de simulação via REST com Ktor.
+## Bootstrap — `Main.kt`
 
-- Rotas HTTP: `/simulations`, `/health`, `/auth` (dev).
-- Serialização JSON e contratos OpenAPI/Swagger.
-- Plugins transversais: JWT Bearer, rate limit, status pages, métricas Micrometer, OTel tracing.
+Entry point is `io.ktor.server.netty.EngineMain.main(args)` (loads `application.conf`). `Application.module()` installs, in order:
 
----
-
-## Estrutura
-
-| Artefato | Responsabilidade |
-|---|---|
-| `Main.kt` | Bootstrap e composição de plugins |
-| `plugins/Routing.kt` | Montagem das rotas (`healthRoutes`, `simulationRoutes`) |
-| `plugins/Authentication.kt` | JWT Bearer via `ktor-server-auth-jwt` |
-| `plugins/RateLimit.kt` | 100 req/min por IP |
-| `plugins/Metrics.kt` | Micrometer + Prometheus (`/metrics`) |
-| `plugins/Observability.kt` | `RequestIdPlugin` + MDC (`requestId`, `simulationId`, `day`) |
-| `plugins/SpanHelper.kt` | `withSpan()` para spans manuais OTel (ex.: `simulation.run_day`) |
-| `plugins/StatusPages.kt` | Handler global de exceções não tratadas |
-| `plugins/OpenApi.kt` | Configuração ktor-openapi + Swagger UI |
-| `plugins/Serialization.kt` | kotlinx.serialization JSON |
-| `routes/SimulationRoutes.kt` | Handlers + specs OpenAPI de `/simulations` |
-| `routes/HealthRoutes.kt` | `/health`, `/health/live`, `/health/ready` |
-| `routes/AuthRoutes.kt` | `POST /auth/token` (dev mode) |
-| `routes/SimulationDtos.kt` | DTOs de request/response de simulação |
-| `adapters/EitherRespond.kt` | `respondWithDomainError()` — mapeia `DomainError → HTTP` |
-| `metrics/DomainMetrics.kt` | `kanban_simulation_days_executed_total` |
-| `di/AppModule.kt` | Koin — wiring de use cases e repositórios |
+| # | Step | Purpose |
+|---|---|---|
+| 1 | `Koin` | DI (`AppModule.koinModule`) |
+| 2 | `configureTelemetry()` | OTel SDK — **before** the DB pool (ADR-0031) |
+| 3 | `DatabaseFactory.init(...)` | Flyway migrations (toggled by `FLYWAY_ENABLED`) |
+| 4 | `configureMetrics()` | Micrometer + Prometheus, `/metrics` (ADR-0007) |
+| 5 | `configureObservability()` | `RequestIdPlugin` (X-Request-ID) + CallLogging MDC |
+| 6 | `configureOpenApi()` | ktor-openapi + Swagger UI |
+| 7 | `configureSerialization()` | kotlinx JSON (`ignoreUnknownKeys`) |
+| 8 | `configureStatusPages()` | exceptions → `DomainErrorResponse` |
+| 9 | `configureSecurityHeaders()` | CSP, X-Frame-Options, nosniff, … (ADR-0019) |
+| 10 | `configureVersioningHeaders()` | `API-Version: 1.0` (ADR-0022) |
+| 11 | `configureRequestLimits()` | max body 1 MB → 413 |
+| 12 | `configureRateLimit()` | 100 req/min, keyed by XFF/remote host |
+| 13 | `configureCors()` | origins from `CORS_ALLOWED_ORIGINS` |
+| 14 | `configureAuthentication()` | JWT HMAC256, realm `jwt-auth` (ADR-0005) |
+| 15 | `configureRouting()` | mounts routes |
+| 16 | `configureDevAuthRoutes()` | only if `JWT_DEV_MODE=true` |
 
 ---
 
-## Diagrama de Componentes
+## Routes
 
-```mermaid
-flowchart LR
-    Client[Cliente] -->|JWT Bearer| Routing[Ktor Routing]
+Business routes are `authenticate("jwt-auth") { route("/api/v1") { simulationRoutes() } }`. Health/metrics/docs are public.
 
-    subgraph Plugins Cross-Cutting
-      Auth[Authentication\nJWT Bearer]
-      Rate[RateLimit\n100 req/min]
-      Obs[Observability\nrequestId MDC]
-      Met[Metrics\nMicrometer]
-      OTel[SpanHelper\nOTel spans]
-      SP[StatusPages]
-      OpenAPI[OpenApi/Swagger]
-    end
-
-    Routing --> Auth
-    Routing --> Rate
-    Routing --> Obs
-    Routing --> Met
-    Routing --> SP
-    Routing --> OpenAPI
-
-    Routing -->|/health/*| HealthRoutes
-    Routing -->|/auth/token| AuthRoutes[AuthRoutes\ndev mode only]
-    Routing -->|/api/v1/simulations| SimRoutes[SimulationRoutes]
-
-    SimRoutes --> OTel
-    SimRoutes --> UCs[Use Cases\nusecases module]
-    SimRoutes --> Either[EitherRespond\nDomainError → HTTP]
-    SimRoutes --> DomainMetrics
-```
-
----
-
-## Rotas Disponíveis
-
-| Método | Path | Auth | Descrição |
+| Method | Path | Auth | Description |
 |---|---|---|---|
-| `GET` | `/health` | Não | Health geral |
-| `GET` | `/health/live` | Não | Liveness probe |
-| `GET` | `/health/ready` | Não | Readiness probe (verifica DB) |
-| `POST` | `/auth/token` | Não | Token JWT de dev (`JWT_DEV_MODE=true`) |
-| `POST` | `/api/v1/simulations` | Sim | Criar simulação |
-| `GET` | `/api/v1/simulations/{simulationId}` | Sim | Obter simulação |
-| `POST` | `/api/v1/simulations/{simulationId}/run` | Sim | Executar dia de simulação |
-| `GET` | `/api/v1/simulations/{simulationId}/days/{day}/snapshot` | Sim | Obter snapshot de um dia |
+| `GET` | `/health` · `/health/live` · `/health/ready` | No | Health / liveness / readiness (503 if DB/circuit-breaker not ready) |
+| `GET` | `/metrics` | No | Prometheus scrape |
+| `GET` | `/api.json` · `/swagger` | No | OpenAPI spec + Swagger UI (served unconditionally) |
+| `POST` | `/auth/token` | No | Dev JWT (only when `JWT_DEV_MODE=true`) |
+| `GET` | `/api/v1/simulations` | JWT | List (query `organizationId`, `page`, `size`) |
+| `POST` | `/api/v1/simulations` | JWT | Create → 201 |
+| `GET` | `/api/v1/simulations/{id}` | JWT | Get one |
+| `POST` | `/api/v1/simulations/{id}/run` | JWT | Run a day |
+| `GET` | `/api/v1/simulations/{id}/days` | JWT | List daily snapshots |
+| `GET` | `/api/v1/simulations/{id}/days/{day}/snapshot` | JWT | One day's snapshot |
+| `GET` | `/api/v1/simulations/{id}/cfd` | JWT | Cumulative flow diagram series |
+
+API versioning is URL-based (ADR-0022); the OpenAPI `server.url` is `/` since paths already embed `/api/v1`. Deprecation headers (`Deprecation`/`Sunset`/`Link`) are reserved for a future v2.
 
 ---
 
-## Diagrama de Sequência — POST /api/v1/simulations/{id}/run
+## Error handling
+
+Use cases return `Either<DomainError, T>`; handlers `.fold(ifLeft = { respondWithDomainError(it) }, ifRight = { ... })`. `adapters/EitherRespond.kt` maps each variant:
+
+| DomainError | HTTP |
+|---|---|
+| `ValidationError` | 400 (`ValidationErrorResponse`) |
+| `*NotFound` (Board/Card/Step/Organization/Simulation) | 404 |
+| `InvalidDecision` | 400 |
+| `DayAlreadyExecuted` | 409 |
+| `ServiceUnavailable` | 503 |
+| `PersistenceError` | 500 |
+
+Every response carries `requestId` (from `X-Request-ID`). `StatusPages` also maps body-parse errors → 400 and generic `Throwable` → 500, always as `DomainErrorResponse` (stack traces never reach the client — ADR-0019).
+
+Decision DTOs: `DecisionRequest(type, payload).toDomain()` maps `MOVE_ITEM`/`BLOCK_ITEM`/`UNBLOCK_ITEM`/`ADD_ITEM` to the sealed `Decision` (else `InvalidDecision`).
+
+---
+
+## RunDay sequence
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Cliente
+    participant C as Client
     participant R as SimulationRoutes
-    participant Obs as Observability
+    participant Obs as Observability (MDC)
     participant Span as SpanHelper
     participant UC as RunDayUseCase
     participant Met as DomainMetrics
 
-    C->>R: POST /api/v1/simulations/{id}/run\nAuthorization: Bearer <token>
+    C->>R: POST /api/v1/simulations/{id}/run + Bearer
     R->>Obs: MDC.put("simulationId", id)
-    R->>R: parse decisions from body
     R->>Span: withSpan("simulation.run_day")
     Span->>UC: execute(RunDayCommand)
     UC-->>Span: Either<DomainError, DailySnapshot>
     alt success
         Span-->>R: Right(snapshot)
-        R->>Met: recordSimulationDayExecuted()
-        R->>Obs: MDC.put("day", snapshot.day)
-        R-->>C: 200 OK + DailySnapshotResponse
+        R->>Met: kanban_simulation_days_executed_total++
+        R-->>C: 200 + DailySnapshotResponse
     else error
         Span-->>R: Left(domainError)
-        R-->>C: mapped HTTP status + error body
+        R-->>C: mapped status + error body (requestId)
     end
 ```
 
----
+> Tracing is via the **OTel SDK + Ktor/JDBC library instrumentation** — no javaagent (ADR-0031). Manual spans use `SpanHelper.withSpan(...)`. See [Observability](Observability).
 
-## Diagrama de Sequência — POST /api/v1/simulations
+## References
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Cliente
-    participant R as SimulationRoutes
-    participant UC as CreateSimulationUseCase
-
-    C->>R: POST /api/v1/simulations\n{organizationId, wipLimit, teamSize, seedValue}
-    R->>UC: execute(CreateSimulationCommand)
-    UC-->>R: Either<DomainError, simulationId>
-    alt success
-        R-->>C: 201 Created + SimulationCreatedResponse
-    else error
-        R-->>C: 400/404/500 + error body
-    end
-```
-
----
-
-## Padrões de API
-
-- Todos os erros retornam `requestId` para correlação de logs.
-- Endpoints documentados em OpenAPI (`/api.json`) e Swagger UI (`/swagger`).
-- Rotas `/api/v1/*` protegidas por JWT Bearer; health e auth dev são públicas.
-- OTel Java Agent instrumenta automaticamente Ktor (Netty) e JDBC — spans visíveis no Grafana Tempo.
+[Architecture](Architecture) · [Architecture Usecases](Architecture-Usecases) · [API Reference](API-Reference) · [Observability](Observability) · ADR-0005 · ADR-0019 · ADR-0022

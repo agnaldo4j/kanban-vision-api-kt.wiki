@@ -1,97 +1,49 @@
-# Architecture Usecases
+# Architecture — Usecases
 
-## Responsabilidade
+The application layer. It orchestrates domain rules and coordinates repositories/ports. No infrastructure logic; all flows return `Either<DomainError, T>` (Arrow).
 
-O módulo `usecases` orquestra as regras de aplicação e coordena repositórios/portas.
+## CQS
 
-- Não contém lógica de infraestrutura.
-- Usa `Either<DomainError, T>` para fluxos de sucesso/erro.
-- Encapsula entrada via `Command` (mutação) ou `Query` (leitura) + validação.
-- Interfaces de repositório (portas) vivem aqui — nunca em `domain`.
+Input is one `Command` (mutation) or `Query` (read), each with `validate(): Either<DomainError.ValidationError, Unit>`. Every use case exposes `suspend fun execute(...): Either<DomainError, T>`.
 
----
+| Command → Use case | Returns | Notes |
+|---|---|---|
+| `CreateSimulationCommand(organizationId, wipLimit, teamSize, seedValue)` → `CreateSimulationUseCase` | `String` (new id) | Multi-field validation via `zipOrAccumulate`; emits `SimulationCreated` |
+| `RunDayCommand(simulationId, decisions)` → `RunDayUseCase` | `DailySnapshot` | Guards `DayAlreadyExecuted`; emits per-movement + `SimulationDayExecuted` events |
 
-## Estrutura
+| Query → Use case | Returns |
+|---|---|
+| `GetSimulationQuery(simulationId)` → `GetSimulationUseCase` | `Simulation` |
+| `ListSimulationsQuery(organizationId, page=1, size=20)` → `ListSimulationsUseCase` | `Page<Simulation>` (size 1..100) |
+| `GetSimulationDaysQuery(simulationId)` → `GetSimulationDaysUseCase` | `List<DailySnapshot>` (sorted by day) |
+| `GetDailySnapshotQuery(simulationId, day)` → `GetDailySnapshotUseCase` | `DailySnapshot` |
+| `GetSimulationCfdQuery(simulationId)` → `GetSimulationCfdUseCase` | `CfdResult` (cumulative flow) |
 
-```
-usecases/
-├── cqs/
-│   ├── Command.kt          # marker interface para commands
-│   └── Query.kt            # marker interface para queries
-├── ports/
-│   ├── SimulationEnginePort.kt     # interface para o motor de simulação
-│   └── DefaultSimulationEngine.kt  # adapter → domain SimulationEngine
-├── repositories/           # portas de repositório (interfaces)
-│   ├── BoardRepository.kt
-│   ├── StepRepository.kt
-│   ├── CardRepository.kt
-│   ├── OrganizationRepository.kt
-│   ├── SimulationRepository.kt
-│   └── SnapshotRepository.kt
-├── simulation/
-│   ├── CreateSimulationUseCase.kt
-│   ├── GetSimulationUseCase.kt
-│   ├── RunDayUseCase.kt
-│   ├── GetDailySnapshotUseCase.kt
-│   ├── commands/
-│   │   ├── CreateSimulationCommand.kt
-│   │   └── RunDayCommand.kt
-│   └── queries/
-│       ├── GetSimulationQuery.kt
-│       └── GetDailySnapshotQuery.kt
-└── Timed.kt                # utilitário para timing de execução
-```
+The analytics queries (list / days / cfd) are ADR-0015.
+
+## Ports
+
+- **Repository ports** (`repositories/`, all `suspend` → `Either`): `BoardRepository`, `StepRepository`, `CardRepository`, `OrganizationRepository`, `SimulationRepository` (`findAll(orgId, page, size)`, `countByOrganization`), `SnapshotRepository` (`findByDay`, `findAllBySimulation`).
+- **`SimulationEnginePort`** + `DefaultSimulationEngine` — delegates day execution to the domain `SimulationEngine.runDay`; lets use-case tests mock the engine and lets the route wrap it in an OTel span.
+- **`EventPublisherPort`** — publishes `DomainEvent`s (implemented by a Micrometer publisher — ADR-0010).
+
+Support types: `Page<T>`, `CfdResult`/`CfdDataPoint`, `Timed` (execution timing).
 
 ---
 
-## Diagrama de Componentes
+## Component view
 
 ```mermaid
 flowchart LR
-    HTTP[http_api\nRoute Handlers] -->|Command/Query| UCs[Use Cases\nsimulation/]
-    UCs --> Repos[Repository Interfaces\nrepositories/]
-    UCs --> Port[SimulationEnginePort\nports/]
-
+    HTTP[http_api\nroute handlers] -->|Command / Query| UCs[Use cases\nsimulation/]
+    UCs --> Repos[Repository ports\nrepositories/]
+    UCs --> EPort[SimulationEnginePort]
+    UCs --> Events[EventPublisherPort]
     Repos -->|implemented by| Infra[sql_persistence\nJdbc*Repository]
-    Port -->|DefaultSimulationEngine| DomainEngine[domain\nSimulationEngine object]
-
-    subgraph usecases module
-      UCs
-      Repos
-      Port
-    end
+    EPort -->|DefaultSimulationEngine| Engine[domain\nSimulationEngine]
 ```
 
----
-
-## Diagrama de Sequência — CreateSimulation
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant HTTP as http_api
-    participant UC as CreateSimulationUseCase
-    participant OrgR as OrganizationRepository
-    participant SimR as SimulationRepository
-
-    HTTP->>UC: execute(CreateSimulationCommand)
-    UC->>UC: validate command (wipLimit > 0, teamSize > 0)
-    UC->>OrgR: findById(organizationId)
-    alt org not found
-        OrgR-->>UC: Left(NotFound)
-        UC-->>HTTP: Left(DomainError.NotFound)
-    else org found
-        OrgR-->>UC: Right(organization)
-        UC->>UC: build Simulation + Scenario + Board
-        UC->>SimR: save(simulation)
-        SimR-->>UC: Right(simulationId)
-        UC-->>HTTP: Right(simulationId)
-    end
-```
-
----
-
-## Diagrama de Sequência — RunDay
+## RunDay sequence
 
 ```mermaid
 sequenceDiagram
@@ -101,23 +53,25 @@ sequenceDiagram
     participant SimR as SimulationRepository
     participant SnR as SnapshotRepository
     participant Port as SimulationEnginePort
+    participant Ev as EventPublisherPort
 
     HTTP->>UC: execute(RunDayCommand{simulationId, decisions})
     UC->>SimR: findById(simulationId)
     alt not found
-        SimR-->>UC: Left(NotFound)
-        UC-->>HTTP: Left(DomainError.NotFound)
+        SimR-->>UC: Left(SimulationNotFound)
+        UC-->>HTTP: Left(...)
     else found
         SimR-->>UC: Right(simulation)
         UC->>SnR: findByDay(simulationId, currentDay)
         alt day already executed
-            SnR-->>UC: Right(existingSnapshot)
-            UC-->>HTTP: Left(DomainError.DayAlreadyExecuted)
-        else day not executed
+            SnR-->>UC: Right(existing)
+            UC-->>HTTP: Left(DayAlreadyExecuted)
+        else
             UC->>Port: runDay(simulation, decisions, seed)
-            Port-->>UC: SimulationResult(updatedSimulation, snapshot)
-            UC->>SimR: save(updatedSimulation)
+            Port-->>UC: SimulationResult(updated, snapshot)
+            UC->>SimR: save(updated)
             UC->>SnR: save(snapshot)
+            UC->>Ev: publish(movement events + SimulationDayExecuted)
             UC-->>HTTP: Right(snapshot)
         end
     end
@@ -125,32 +79,13 @@ sequenceDiagram
 
 ---
 
-## Diagrama de Sequência — GetDailySnapshot
+## Design rules
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant HTTP as http_api
-    participant UC as GetDailySnapshotUseCase
-    participant SnR as SnapshotRepository
+- Validate input before touching a repository.
+- Domain errors are propagated via `Either`, never swallowed in the use case.
+- Dependencies always point inward (`domain`), never to `http_api` (enforced by Konsist).
+- Ports live here (interfaces); implementations live in `sql_persistence`.
 
-    HTTP->>UC: execute(GetDailySnapshotQuery{simulationId, day})
-    UC->>SnR: findByDay(simulationId, day)
-    alt found
-        SnR-->>UC: Right(snapshot)
-        UC-->>HTTP: Right(snapshot)
-    else not found
-        SnR-->>UC: Left(NotFound)
-        UC-->>HTTP: Left(DomainError.NotFound)
-    end
-```
+## References
 
----
-
-## Regras de Design
-
-- Use case valida entrada antes de tocar repositório.
-- Erros de domínio não são convertidos no use case — apenas propagados via `Either`.
-- Dependências sempre apontam para dentro (`domain`), nunca para `http_api`.
-- `SimulationEnginePort` permite mock em testes unitários de use case e span manual OTel.
-- Repositórios em `repositories/` são portas (interfaces) — implementações ficam em `sql_persistence`.
+[Architecture](Architecture) · [Architecture Domain](Architecture-Domain) · [Architecture SQL Persistence](Architecture-SQL-Persistence) · ADR-0010 · ADR-0015 · ADR-0018

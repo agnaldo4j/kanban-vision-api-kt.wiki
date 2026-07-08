@@ -1,18 +1,15 @@
 # API Reference
 
-Interactive docs: **http://localhost:8080/swagger**
+Interactive docs: **http://localhost:8080/swagger** · OpenAPI JSON: **http://localhost:8080/api.json** (both served unconditionally). Business routes are versioned under `/api/v1` (ADR-0022).
 
-OpenAPI JSON: **http://localhost:8080/api.json**
+## Base paths
 
----
-
-## Base Paths
-
-| Tipo | Path | Auth |
+| Type | Path | Auth |
 |---|---|---|
-| Health checks | `/health/*` | Não |
-| Dev auth | `/auth/token` | Não (apenas com `JWT_DEV_MODE=true`) |
-| API protegida | `/api/v1/*` | Sim — JWT Bearer |
+| Health | `/health/*` | No |
+| Metrics | `/metrics` | No |
+| Dev auth | `/auth/token` | No (only with `JWT_DEV_MODE=true`) |
+| Business API | `/api/v1/*` | Yes — JWT Bearer |
 
 ```
 Authorization: Bearer <token>
@@ -20,251 +17,148 @@ Authorization: Bearer <token>
 
 ---
 
-## Autenticação
+## Authentication
 
-### Obter token de dev (somente `JWT_DEV_MODE=true`)
+### Dev token (only when `JWT_DEV_MODE=true`) — `POST /auth/token`
 
-`POST /auth/token`
-
-**Request:**
 ```json
-{
-  "subject": "dev-user",
-  "organizationId": "org-123"
-}
+// request
+{ "subject": "dev-user", "organizationId": "3fa85f64-5717-4562-b3fc-2c963f66afa6" }
+// 200
+{ "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
 ```
 
-**Response `200`:**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-}
-```
+In production, tokens are issued by your identity provider (HMAC256, `JWT_ISSUER`/`JWT_AUDIENCE`). This endpoint is never mounted when `JWT_DEV_MODE` is off (ADR-0005).
 
 ---
 
-## Endpoints
+## Health
 
-### Health
-
-| Método | Path | Auth | Descrição |
-|---|---|---|---|
-| `GET` | `/health` | Não | Status geral da aplicação |
-| `GET` | `/health/live` | Não | Liveness probe — o processo está vivo? |
-| `GET` | `/health/ready` | Não | Readiness probe — DB acessível? |
-
-**Response `/health/ready` (DB ok):**
-```json
-{ "status": "ready" }
-```
-
-**Response `/health/ready` (DB indisponível): `503 Service Unavailable`**
-
----
-
-### Simulations
-
-| Método | Path | Auth | Descrição |
-|---|---|---|---|
-| `POST` | `/api/v1/simulations` | Sim | Criar simulação |
-| `GET` | `/api/v1/simulations/{simulationId}` | Sim | Obter simulação pelo id |
-| `POST` | `/api/v1/simulations/{simulationId}/run` | Sim | Executar um dia de simulação |
-| `GET` | `/api/v1/simulations/{simulationId}/days/{day}/snapshot` | Sim | Obter snapshot de métricas de um dia |
-
----
-
-#### `POST /api/v1/simulations`
-
-Cria uma nova simulação Kanban para uma organização existente.
-
-**Request:**
-```json
-{
-  "organizationId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-  "wipLimit": 3,
-  "teamSize": 4,
-  "seedValue": 42
-}
-```
-
-**Response `201 Created`:**
-```json
-{
-  "simulationId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-}
-```
-
-**Erros possíveis:**
-
-| Código | Situação |
-|---|---|
-| `400` | `wipLimit` ou `teamSize` inválidos |
-| `404` | `organizationId` não encontrado |
-| `500` | Erro de persistência |
-
----
-
-#### `GET /api/v1/simulations/{simulationId}`
-
-Retorna a simulação e seu estado atual.
-
-**Response `200`:**
-```json
-{
-  "simulationId": "a1b2c3d4-...",
-  "organizationId": "3fa85f64-...",
-  "wipLimit": 3,
-  "teamSize": 4,
-  "seedValue": 42,
-  "state": {
-    "currentDay": 5,
-    "status": "RUNNING"
-  }
-}
-```
-
-**Erros possíveis:**
-
-| Código | Situação |
-|---|---|
-| `404` | Simulação não encontrada |
-| `500` | Erro de persistência |
-
----
-
-#### `POST /api/v1/simulations/{simulationId}/run`
-
-Executa um dia de simulação aplicando as decisões fornecidas. O resultado é determinístico para o mesmo estado + decisões + seed.
-
-**Request:**
-```json
-{
-  "decisions": [
-    {
-      "type": "MOVE_ITEM",
-      "payload": {
-        "cardId": "card-uuid"
-      }
-    },
-    {
-      "type": "BLOCK_ITEM",
-      "payload": {
-        "cardId": "card-uuid",
-        "reason": "Waiting for review"
-      }
-    }
-  ]
-}
-```
-
-**Tipos de decisão disponíveis:**
-
-| Tipo | Descrição |
-|---|---|
-| `MOVE_ITEM` | Move um card para o próximo step |
-| `BLOCK_ITEM` | Bloqueia um card |
-| `UNBLOCK_ITEM` | Desbloqueia um card |
-| `ADD_ITEM` | Adiciona um card ao board |
-
-**Response `200`:**
-```json
-{
-  "simulationId": "a1b2c3d4-...",
-  "day": 6,
-  "metrics": {
-    "throughput": 2,
-    "wipCount": 3,
-    "blockedCount": 1,
-    "avgAgingDays": 4.5
-  },
-  "movements": [
-    {
-      "type": "MOVED",
-      "cardId": "card-uuid",
-      "day": 6,
-      "reason": "Worker completed effort"
-    }
-  ]
-}
-```
-
-**Erros possíveis:**
-
-| Código | Situação |
-|---|---|
-| `400` | Tipo de decisão inválido ou body malformado |
-| `404` | Simulação não encontrada |
-| `409` | Dia já executado (`DayAlreadyExecuted`) |
-| `500` | Erro de persistência |
-
----
-
-#### `GET /api/v1/simulations/{simulationId}/days/{day}/snapshot`
-
-Retorna o snapshot de métricas e movimentações de um dia específico.
-
-**Path params:**
-- `simulationId` — UUID da simulação
-- `day` — número inteiro ≥ 1
-
-**Response `200`:** mesma estrutura do `POST /run`.
-
-**Erros possíveis:**
-
-| Código | Situação |
-|---|---|
-| `400` | `day` não é inteiro válido |
-| `404` | Simulação ou snapshot não encontrado |
-| `500` | Erro de persistência |
-
----
-
-## Formato de Erro
-
-**Erro de validação (`400`):**
-```json
-{
-  "errors": ["wipLimit must be greater than 0", "teamSize must be greater than 0"],
-  "requestId": "550e8400-e29b-41d4-a716-446655440000"
-}
-```
-
-**Erro de domínio / infraestrutura:**
-```json
-{
-  "error": "Simulation not found",
-  "requestId": "550e8400-e29b-41d4-a716-446655440000"
-}
-```
-
----
-
-## Status HTTP
-
-| Código | Significado |
-|---|---|
-| `200` | Sucesso |
-| `201` | Recurso criado |
-| `400` | Erro de validação / body malformado |
-| `401` | JWT ausente ou inválido |
-| `404` | Recurso não encontrado |
-| `409` | Conflito — dia já executado |
-| `429` | Rate limit excedido (100 req/min por IP) |
-| `500` | Erro interno de persistência |
-
----
-
-## Rate Limiting
-
-Global: **100 requisições/minuto por IP do cliente**.
-
-Usa `X-Forwarded-For` quando presente (proxy/load balancer).
-
----
-
-## Headers
-
-| Header | Direção | Descrição |
+| Method | Path | Description |
 |---|---|---|
-| `Authorization: Bearer <token>` | Request | JWT obrigatório em rotas protegidas |
-| `X-Request-ID` | Request / Response | ID de correlação — gerado se ausente; retornado em toda resposta |
+| `GET` | `/health` | General status (compat) |
+| `GET` | `/health/live` | Liveness — process alive? |
+| `GET` | `/health/ready` | Readiness — `503` if DB unreachable or circuit breaker open |
+
+---
+
+## Simulations
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/v1/simulations` | Create a simulation |
+| `GET` | `/api/v1/simulations` | List simulations for an organization (paginated) |
+| `GET` | `/api/v1/simulations/{id}` | Get a simulation |
+| `POST` | `/api/v1/simulations/{id}/run` | Run one day |
+| `GET` | `/api/v1/simulations/{id}/days` | List all daily snapshots |
+| `GET` | `/api/v1/simulations/{id}/days/{day}/snapshot` | One day's snapshot |
+| `GET` | `/api/v1/simulations/{id}/cfd` | Cumulative flow diagram series |
+
+### `POST /api/v1/simulations` → 201
+
+```json
+// request
+{ "organizationId": "3fa85f64-…", "wipLimit": 3, "teamSize": 4, "seedValue": 42 }
+// 201
+{ "simulationId": "a1b2c3d4-…" }
+```
+Errors: `400` (invalid `wipLimit`/`teamSize`), `404` (org not found), `500`.
+
+### `GET /api/v1/simulations?organizationId=…&page=1&size=20`
+
+Paginated list. `page` ≥ 1, `size` 1..100.
+
+```json
+{ "data": [ { "simulationId": "…", "name": "…", "status": "RUNNING", "currentDay": 5 } ],
+  "page": 1, "size": 20, "total": 42 }
+```
+
+### `GET /api/v1/simulations/{id}` → 200
+
+```json
+{ "simulationId": "a1b2c3d4-…", "organizationId": "3fa85f64-…",
+  "wipLimit": 3, "teamSize": 4, "seedValue": 42,
+  "state": { "currentDay": 5, "status": "RUNNING", "wipLimit": 3, "teamSize": 4, "itemCount": 7 } }
+```
+Errors: `404`, `500`.
+
+### `POST /api/v1/simulations/{id}/run` → 200
+
+Executes one day applying the given decisions. Deterministic for the same state + decisions + seed.
+
+```json
+// request
+{ "decisions": [
+  { "type": "MOVE_ITEM",  "payload": { "cardId": "card-uuid" } },
+  { "type": "BLOCK_ITEM", "payload": { "cardId": "card-uuid", "reason": "Waiting for review" } }
+] }
+```
+
+| Decision `type` | Meaning | Required payload |
+|---|---|---|
+| `MOVE_ITEM` | Move a card forward | `cardId` |
+| `BLOCK_ITEM` | Block a card | `cardId` (+ optional `reason`) |
+| `UNBLOCK_ITEM` | Unblock a card | `cardId` |
+| `ADD_ITEM` | Add a card | `title` (+ optional service class) |
+
+```json
+// 200
+{ "simulationId": "a1b2c3d4-…", "day": 6,
+  "metrics": { "throughput": 2, "wipCount": 3, "blockedCount": 1, "avgAgingDays": 4.5 },
+  "movements": [ { "type": "MOVED", "cardId": "card-uuid", "day": 6, "reason": "Worker completed effort" } ] }
+```
+Errors: `400` (invalid decision / malformed body), `404`, `409` (`DayAlreadyExecuted`), `500`.
+
+### `GET /api/v1/simulations/{id}/days` → 200
+
+All daily snapshots, ordered by day: `{ "days": [ { day, throughput, wipCount, blockedCount, avgAgingDays } ] }`.
+
+### `GET /api/v1/simulations/{id}/days/{day}/snapshot` → 200
+
+Same shape as `POST /run`. `day` ≥ 1. Errors: `400`, `404`, `500`.
+
+### `GET /api/v1/simulations/{id}/cfd` → 200
+
+Cumulative flow series: `{ "simulationId": "…", "series": [ { day, throughputCumulative, wipCount, blockedCount } ] }`.
+
+---
+
+## Error format
+
+```json
+// validation (400)
+{ "errors": ["wipLimit must be greater than 0", "teamSize must be greater than 0"],
+  "requestId": "550e8400-…" }
+// domain / infrastructure
+{ "error": "Simulation not found", "requestId": "550e8400-…" }
+```
+
+Stack traces are never returned to the client (ADR-0019); use `requestId` to correlate with logs.
+
+## HTTP status codes
+
+| Code | Meaning |
+|---|---|
+| `200` / `201` | Success / created |
+| `400` | Validation / malformed body |
+| `401` | JWT missing/invalid |
+| `404` | Not found |
+| `409` | Conflict — day already executed |
+| `413` | Payload too large (> 1 MB) |
+| `429` | Rate limit exceeded (100 req/min per IP) |
+| `503` | DB / circuit breaker unavailable |
+| `500` | Internal persistence error |
+
+## Rate limiting & headers
+
+Global **100 requests/min per client IP** (first `X-Forwarded-For` if present).
+
+| Header | Direction | Description |
+|---|---|---|
+| `Authorization: Bearer <token>` | Request | Required on `/api/v1/*` |
+| `X-Request-ID` | Request / Response | Correlation id — generated if absent, echoed on every response |
+| `API-Version` | Response | `1.0` (ADR-0022) |
+
+## References
+
+[Architecture HTTP API](Architecture-HTTP-API) · [Development Guide](Development-Guide) · [Observability](Observability) · ADR-0005 · ADR-0019 · ADR-0022

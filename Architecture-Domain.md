@@ -1,381 +1,156 @@
-# Architecture Domain
+# Architecture — Domain
 
-## Responsabilidade
-
-O módulo `domain` concentra regras de negócio puras e invariantes do simulador Kanban.
-**Zero dependências de framework.** Este documento é a base oficial para evolução do modelo e da linguagem ubíqua do projeto.
+Pure business rules and invariants of the Kanban simulator. **Zero framework dependencies** (enforced by `DomainPurityTest`). This page is the reference for the model and the ubiquitous language.
 
 ---
 
-## Object References (OO Refs)
+## Base contracts
 
-A partir do PR #91, relações entre agregados usam **referências tipadas** em vez de `String` ids soltos. O arquivo `Refs.kt` define:
-
-```kotlin
-data class BoardRef(val id: String)
-data class StepRef(val id: String)
-data class SimulationRef(val id: String)
-data class ScenarioRef(val id: String)
-
-// Extension functions
-fun Board.toRef() = BoardRef(id)
-fun Step.toRef() = StepRef(id)
-fun Simulation.toRef() = SimulationRef(id)
-fun Scenario.toRef() = ScenarioRef(id)
-```
-
-`Step.board: BoardRef` e `Card.step: StepRef` garantem que o compilador detecte referências cruzadas incorretas em tempo de compilação.
+- `interface Domain { val id: String; val audit: Audit }` — every entity implements it.
+- `Audit(createdAt, updatedAt, deletedAt?)` — `updatedAt`/`deletedAt` never precede `createdAt`.
+- **Typed references** (`Refs.kt`): `BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef` (non-blank id) with `toRef()` extensions, so cross-aggregate references are checked at compile time (`Step.board: BoardRef`, `Card.step: StepRef`).
 
 ---
 
-## Board como Aggregate Root
+## Aggregates
 
-`Board` é o Aggregate Root do contexto de gestão Kanban (PR #73 — GAP-I):
+### `Board` — Kanban board aggregate root
 
 ```kotlin
-Board.addStep(name, requiredAbility)   // valida unicidade de nome por board
-Board.addCard(step: StepRef, title, description)  // valida que step pertence ao board
+Board.create(name): Board
+Board.addStep(name, requiredAbility): Board   // unique step name per board; position = steps.size
+Board.addCard(step: StepRef, title, description = ""): Board   // step must belong to the board
 ```
 
-Use cases devem **hidratar** o board antes de chamar estes métodos:
+> **Hydration:** `JdbcBoardRepository.findById()` returns a board with no steps/cards. Use cases must hydrate (`board.copy(steps = …)`) before calling these methods.
+
+### `Simulation` — simulation aggregate root
+
 ```kotlin
-// Padrão obrigatório em use cases
-val steps = stepRepository.findByBoardId(boardId)
-val hydratedBoard = board.copy(steps = steps)
-hydratedBoard.addStep(name, ability) // invariante verificada
+Simulation.create(name, organization, scenario, status = DRAFT): Simulation  // currentDay = 1
+Simulation.withStatus(status) · advanceDay() · appendDecision(d) · appendSnapshot(s)
 ```
+
+Fields: `name`, `currentDay: SimulationDay`, `status`, `organization`, `scenario`, `decisions: List<Decision>`, `history: List<DailySnapshot>`. Day execution is **not** an aggregate method — it's the `SimulationEngine` domain service (below).
 
 ---
 
-## Modelo de Domínio
+## Domain model
 
 ```mermaid
 classDiagram
 direction LR
 
-class Domain {
-  <<interface>>
-  +id: String
-  +audit: Audit
-}
+class Domain { <<interface>> +id: String +audit: Audit }
+class Audit { +createdAt: Instant +updatedAt: Instant +deletedAt: Instant? }
 
-class Audit {
-  +createdAt: Instant
-  +updatedAt: Instant?
-  +deletedAt: Instant?
-}
+class Organization { +name: String +tribes: List~Tribe~ }
+class Tribe { +name: String +squads: List~Squad~ }
+class Squad { +name: String +workers: List~Worker~ }
+class Worker { +name: String +abilities: Set~Ability~ +generateDailyCapacities(rng) Map +canExecute(step) Bool }
+class Ability { +name: AbilityName +seniority: Seniority }
 
-class Organization {
-  +id: String
-  +name: String
-  +tribes: List~Tribe~
-  +audit: Audit
-}
+class Board { +name: String +steps: List~Step~ +create(name) +addStep(name, ability) +addCard(step, title, desc) }
+class Step { +board: BoardRef +name: String +position: Int +requiredAbility: AbilityName +cards: List~Card~ +workers: List~Worker~ +assignWorker(w) +executeCard(w, card, caps) ExecutionResult }
+class Card { +step: StepRef +title +position: Int +serviceClass: ServiceClass +state: CardState +agingDays: Int +analysisEffort +developmentEffort +testEffort +deployEffort +advance() +block() +moveTo(step,pos) +consumeEffort(ab,pts,now) +incrementAge() }
 
-class Tribe {
-  +id: String
-  +name: String
-  +squads: List~Squad~
-  +audit: Audit
-}
+class Simulation { +name: String +currentDay: SimulationDay +status: SimulationStatus +decisions: List~Decision~ +history: List~DailySnapshot~ }
+class Scenario { +name: String +rules: ScenarioRules +board: Board }
+class ScenarioRules { +policySet: PolicySet +wipLimit: Int +teamSize: Int +seedValue: Long }
+class PolicySet { +wipLimit: Int }
 
-class Squad {
-  +id: String
-  +name: String
-  +workers: List~Worker~
-  +audit: Audit
-}
+class DailySnapshot { +simulation: SimulationRef +scenario: ScenarioRef +day: SimulationDay +metrics: FlowMetrics +movements: List~Movement~ }
+class FlowMetrics { +throughput: Int +wipCount: Int +blockedCount: Int +avgAgingDays: Double }
+class Movement { +type: MovementType +cardId: String +day: SimulationDay +reason: String }
 
-class Worker {
-  +id: String
-  +name: String
-  +abilities: Set~Ability~
-  +audit: Audit
-  +generateDailyCapacities(random) Map
-}
+class AbilityName { <<enum>> PRODUCT_MANAGER DEVELOPER TESTER DEPLOYER }
+class Seniority { <<enum>> JR PL SR }
+class CardState { <<enum>> TODO IN_PROGRESS BLOCKED DONE }
+class ServiceClass { <<enum>> STANDARD EXPEDITE FIXED_DATE INTANGIBLE }
+class MovementType { <<enum>> MOVED BLOCKED UNBLOCKED COMPLETED }
+class SimulationStatus { <<enum>> DRAFT RUNNING PAUSED FINISHED }
 
-class Ability {
-  +id: String
-  +name: AbilityName
-  +seniority: Seniority
-  +audit: Audit
-}
-
-class Board {
-  +id: String
-  +name: String
-  +steps: List~Step~
-  +audit: Audit
-  +addStep(name, ability) Either~DomainError, Board~
-  +addCard(step, title, desc) Either~DomainError, Board~
-}
-
-class Step {
-  +id: String
-  +board: BoardRef
-  +name: String
-  +position: Int
-  +requiredAbility: AbilityName
-  +cards: List~Card~
-  +workers: List~Worker~
-  +audit: Audit
-  +assignWorker(worker) Step
-  +executeCard(worker, card, caps) ExecutionResult
-}
-
-class Card {
-  +id: String
-  +step: StepRef
-  +title: String
-  +description: String
-  +position: Int
-  +serviceClass: ServiceClass
-  +state: CardState
-  +agingDays: Int
-  +analysisEffort: Int
-  +developmentEffort: Int
-  +testEffort: Int
-  +deployEffort: Int
-  +audit: Audit
-  +advance() Card
-  +block() Card
-  +moveTo(step, pos) Card
-  +consumeEffort(ability, pts, now) Card
-  +incrementAge() Card
-}
-
-class Simulation {
-  +id: String
-  +organization: Organization
-  +scenario: Scenario
-  +currentDay: SimulationDay
-  +status: SimulationStatus
-  +audit: Audit
-}
-
-class Scenario {
-  +id: String
-  +simulation: SimulationRef
-  +board: Board
-  +rules: ScenarioRules
-  +decisions: List~Decision~
-  +history: List~DailySnapshot~
-  +audit: Audit
-}
-
-class ScenarioRules {
-  +wipLimit: Int
-  +teamSize: Int
-  +seedValue: Long
-}
-
-class DailySnapshot {
-  +id: String
-  +day: SimulationDay
-  +metrics: FlowMetrics
-  +movements: List~Movement~
-  +audit: Audit
-}
-
-class FlowMetrics {
-  +throughput: Int
-  +wipCount: Int
-  +blockedCount: Int
-  +avgAgingDays: Double
-}
-
-class Movement {
-  +id: String
-  +type: MovementType
-  +cardId: String
-  +day: SimulationDay
-  +reason: String
-}
-
-class AbilityName {
-  <<enumeration>>
-  PRODUCT_MANAGER
-  DEVELOPER
-  TESTER
-  DEPLOYER
-}
-
-class Seniority {
-  <<enumeration>>
-  JR
-  PL
-  SR
-}
-
-class CardState {
-  <<enumeration>>
-  TODO
-  IN_PROGRESS
-  BLOCKED
-  DONE
-}
-
-class ServiceClass {
-  <<enumeration>>
-  EXPEDITE
-  STANDARD
-  DATE_DRIVEN
-  INTANGIBLE
-}
-
-class Decision {
-  <<interface sealed>>
-}
-
-class Decision_MoveItem {
-  +cardId: String
-}
-
-class Decision_BlockItem {
-  +cardId: String
-  +reason: String
-}
-
-class Decision_UnblockItem {
-  +cardId: String
-}
-
-class Decision_AddItem {
-  +title: String
-  +serviceClass: ServiceClass
-}
-
-class MovementType {
-  <<enumeration>>
-  MOVED
-  BLOCKED
-  UNBLOCKED
-  COMPLETED
-}
-
-class SimulationStatus {
-  <<enumeration>>
-  DRAFT
-  RUNNING
-  PAUSED
-  FINISHED
-}
-
-Organization ..|> Domain
-Tribe ..|> Domain
-Squad ..|> Domain
-Worker ..|> Domain
-Ability ..|> Domain
-Board ..|> Domain
-Step ..|> Domain
-Card ..|> Domain
-Simulation ..|> Domain
-Scenario ..|> Domain
-DailySnapshot ..|> Domain
-Movement ..|> Domain
+class Decision { <<sealed>> }
+class MoveItem { +cardId }
+class BlockItem { +cardId +reason }
+class UnblockItem { +cardId }
+class AddItem { +title +serviceClass }
 
 Organization "1" --> "*" Tribe
 Tribe "1" --> "*" Squad
 Squad "1" --> "*" Worker
 Worker "1" --> "*" Ability
-
 Simulation "1" --> "1" Organization
 Simulation "1" --> "1" Scenario
+Simulation "1" --> "*" DailySnapshot
 Scenario "1" --> "1" ScenarioRules
 Scenario "1" --> "1" Board
+ScenarioRules "1" --> "1" PolicySet
 Board "1" --> "*" Step
 Step "1" --> "*" Card
 Step "1" --> "*" Worker
-
-Simulation "1" --> "*" DailySnapshot
 DailySnapshot "1" --> "1" FlowMetrics
 DailySnapshot "1" --> "*" Movement
-
-Simulation --> SimulationStatus
-Card --> CardState
-Card --> ServiceClass
-Ability --> AbilityName
-Ability --> Seniority
-
-Decision_MoveItem ..|> Decision
-Decision_BlockItem ..|> Decision
-Decision_UnblockItem ..|> Decision
-Decision_AddItem ..|> Decision
-Decision_AddItem --> ServiceClass
+MoveItem ..|> Decision
+BlockItem ..|> Decision
+UnblockItem ..|> Decision
+AddItem ..|> Decision
 ```
 
 ---
 
-## Máquina de Estados — Card
+## Card state machine
 
 ```mermaid
 stateDiagram-v2
-    [*] --> TODO : criado
-    TODO --> IN_PROGRESS : advance() — WIP limit ok
+    [*] --> TODO : created
+    TODO --> IN_PROGRESS : advance() — WIP ok
     IN_PROGRESS --> BLOCKED : block()
     BLOCKED --> IN_PROGRESS : advance()
-    IN_PROGRESS --> DONE : advance() [esforço concluído]
+    IN_PROGRESS --> DONE : advance() [effort complete]
     DONE --> [*]
 ```
 
 ---
 
-## SimulationEngine
+## `SimulationEngine` — deterministic domain service
 
-`SimulationEngine` é um `object` puro e determinístico (sem estado, sem side effects):
+A pure `object` (no state, no side effects), surfaced to use cases via `SimulationEnginePort`/`DefaultSimulationEngine`:
 
 ```
 SimulationEngine.runDay(simulation, decisions, seed) → SimulationResult
 ```
 
-**Fluxo de execução por dia — pipeline imutável (GAP-AC ✅):**
+Per-day pipeline (immutable; each phase returns its cards + movements, concatenated with `+`):
 
-Cada fase retorna `Pair<List<Card>, List<Movement>>`; `runDay` acumula movimentos com `+` (list concatenation) sem estado partilhado:
+1. **`applyDecisions`** — `MoveItem` / `BlockItem` / `UnblockItem` / `AddItem`.
+2. **`autoAdvance`** — advances `TODO` cards respecting `wipLimit`, ordered by `orderTodoByPriority`.
+3. **worker execution** — per step (by position) then per worker (by id), seeded via a stable seed (`simulationSeed + day + workerId + stepId`); `Card.consumeEffort(ability, pts, now)` takes `now` explicitly.
+4. **aging** — `incrementAge()` for non-DONE cards.
+5. **metrics** — `FlowMetrics` (throughput, WIP, blocked, aging).
+6. **snapshot** — `DailySnapshot` with movements + metrics; advance `currentDay`; append.
 
-1. `applyDecisions(cards, board, decisions, day, rng)` — aplica `Decision.MoveItem`, `BlockItem`, `UnblockItem`, `AddItem`
-2. `autoAdvance(cards, wipLimit, day, rng)` — avança cards `TODO` respeitando WIP limit; usa `orderTodoByPriority` (GAP-AA ✅)
-3. Executar workers por step (order: posição do step → id do worker); `Card.consumeEffort(ability, pts, now)` recebe `now` explicitamente (GAP-AB ✅)
-4. Envelhecer cards não-DONE (`incrementAge`)
-5. Calcular `FlowMetrics` (throughput, WIP, blocked, aging)
-6. Gerar `DailySnapshot` com movimentos e métricas
-7. Retornar `SimulationResult` (simulation atualizada + snapshot)
-
-`Decision` é uma sealed interface com subtipos tipados (GAP-AD ✅) — elimina null-guards `payload["cardId"] ?: return` do engine.
-
-Porta de abstração em `usecases/`: `SimulationEnginePort` — implementada por `DefaultSimulationEngine`.
+`Decision` is a sealed interface, so the engine has no `payload["cardId"] ?: return` null-guards (ADR-0018).
 
 ---
 
-## Regras de Negócio
+## Business rules
 
-### Estrutura organizacional
-1. `Organization` contém `tribes → squads → workers`.
-2. Todo worker tem ao menos uma `Ability` com `Seniority`.
-3. Worker com `TESTER` deve também ter `DEPLOYER` (regra de domínio).
+**Org structure** — `Organization → tribes → squads → workers`; every worker has ≥ 1 `Ability` with a `Seniority`; a worker with `TESTER` must also have `DEPLOYER`. `Worker.generateDailyCapacities` gives `DEPLOYER` unlimited capacity (`Int.MAX_VALUE`) and 0 for unheld abilities.
 
-### Board e fluxo
-1. `Board.addStep()` — valida unicidade de nome por board.
-2. `Board.addCard()` — valida que `StepRef` pertence ao board.
-3. `Step.assignWorker()` — valida que worker tem `requiredAbility`.
-4. Cards avançam somente após completar esforço remanescente do step atual.
+**Board & flow** — unique step name per board; `addCard` validates the step belongs to the board; `Step.assignWorker` requires the step's `requiredAbility`; cards advance only after the current step's remaining effort is consumed.
 
-### Classes de serviço (Burrows — Kanban From the Inside)
+**Service classes (Burrows)** — scheduling via `orderTodoByPriority`:
 
-Scheduling implementado via `orderTodoByPriority` — ordem `EXPEDITE > FIXED_DATE > STANDARD > INTANGIBLE` (GAP-AA ✅):
+| Class | Priority | Behaviour |
+|---|---|---|
+| `EXPEDITE` | Highest | Bypasses WIP limit; front of the queue |
+| `FIXED_DATE` | High | Deadline-driven urgency |
+| `STANDARD` | Normal | Shuffled within the class |
+| `INTANGIBLE` | Lowest | Yields to all others (tech debt / DX) |
 
-| Classe | Prioridade | Comportamento |
-|--------|-----------|---------------|
-| `EXPEDITE` | Máxima | Bypassa WIP limit; sempre na frente da fila |
-| `DATE_DRIVEN` | Alta | Segunda prioridade — urgência deadline-driven |
-| `STANDARD` | Normal | Ordem aleatória (shuffled) dentro da classe |
-| `INTANGIBLE` | Baixa | Cede a todas as outras classes; tech debt e melhorias de DX |
+**Errors & events** — `DomainError` (sealed): `ValidationError`, `*NotFound`, `InvalidDecision`, `DayAlreadyExecuted`, `PersistenceError`, `ServiceUnavailable`. `DomainEvent` (sealed): `SimulationCreated`, `SimulationDayExecuted`, `CardMoved/Blocked/Unblocked/Completed` (ADR-0010).
 
-### Identidade e auditabilidade
-- Todo objeto implementa `Domain`: `id: String` (UUID) + `audit: Audit`.
-- Referências entre agregados via **OO Refs** (`BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef`).
+## References
 
----
-
-## Observação de Evolução
-
-A evolução para múltiplos boards por simulação é permitida no futuro, desde que mantenha coerência com este documento e sem quebrar a linguagem ubíqua definida.
+[Architecture](Architecture) · [Architecture Usecases](Architecture-Usecases) · ADR-0010 · ADR-0018 · `/ddd` skill
