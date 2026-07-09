@@ -1,80 +1,100 @@
-# Quality Analysis
+# Quality Scorecard — July 2026 (re-score after GAP-BD..BI)
 
-**Overall score: 9.4 / 10** (18-skill scorecard, ISO/IEC 25010 dimensions). This page is a current-state snapshot; the decision history lives in the [ADRs](https://github.com/agnaldo4j/kanban-vision-api-kt/tree/main/adr) and [GitHub Project #6](https://github.com/users/agnaldo4j/projects/6) (ADR-0023).
+Full re-score of the 18-skill Quality-Analysis scorecard on `main` @ `f157674`, after the
+GAP-BD..BI cycle (PRs #261–#266) closed the four dimensions that had been below 9.0. Each score
+was re-assessed against the current codebase with the corresponding `/skill` rubric and the live
+CI signals. This file is the in-repo, immutable snapshot (ADR-0023) and the source for the wiki
+`Quality-Analysis` page.
 
-Since the scorecard was last scored, the project completed the **GraalVM roadmap** (ADR-0030 → 0031 → 0032): production now runs as a Native Image with OTel SDK observability (no javaagent).
+## Overall — 9.30 / 10
 
----
+**Method (new, reproducible):** the overall is the **simple arithmetic mean of the 18 dimension
+scores** — recomputable by anyone from the table below. The previously-published *9.4* was an
+editorial figure, not the mean (the mean of the prior scores was **9.16**). Adopting the
+transparent mean, the improvements move the headline **9.16 → 9.30**.
 
 ## 18-skill scorecard
 
-| Skill | Dimension | Score | Current state |
-|---|---|---|---|
-| `ddd` | Domain modeling | 9.5 | Aggregates `Board` + `Simulation`, typed refs, sealed `Decision`, `DomainEvent`s, pure `SimulationEngine` service |
-| `clean-architecture` | Layering | 9.5 | `http_api → usecases → domain`; ports in `usecases/repositories/`; enforced by Konsist |
-| `screaming-architecture` | Package intent | 9.0 | `domain/model/` split into `kanban/`, `organization/`, `simulation/` |
-| `solid-principles` | SOLID | 8.9 | SRP/DIP applied across use cases and ports |
-| `fp-oo-kotlin` | Functional Kotlin | 9.5 | `Either<DomainError,T>`, immutable models, Arrow 2.2.3, immutable engine pipeline (ADR-0018) |
-| `refactoring` | Code health | 9.0 | Clean naming (`Step`), object refs, rebuilt behavioural suite |
-| `testing-and-observability` | Test quality | 9.7 | ~501 tests, JaCoCo ≥ 98%, Kotest 6.2.1 property tests, Pact contracts, PITest on all 4 modules |
-| `kotlin-quality-pipeline` | CI gates | 9.7 | Detekt 2 + KtLint + JaCoCo 98% + PITest + Konsist + Codecov; Java 25 single JDK |
-| `openapi-quality` | API docs | 9.0 | Complete specs — body examples, `requestId` on all codes, Bearer scheme |
-| `db-migrations` | Schema | 9.1 | Flyway; JSONB blobs (ADR-0013); migration as a native k8s Job binary |
-| `microservices-modular-monolith` | Boundaries | 8.4 | Modular monolith; Context Map (3 BCs + 2 extraction candidates) |
-| `local-and-production-environment` | Infra | 9.3 | **GraalVM Native Image** in prod (ADR-0032), docker-compose, hardened k8s (readOnlyRootFS, HPA, PDB) |
-| `opentelemetry` | Observability | 9.2 | **OTel SDK + library instrumentation, no javaagent** (ADR-0031); Prometheus + Grafana + Tempo; MDC `trace_id`/`span_id` |
-| `evolutionary-change` | Change mgmt | 8.8 | Incremental workflow, explicit policies, 1-gap-per-session, J-curve tolerances |
-| `adr` | Decision records | 9.6 | 29 ADRs (0002–0032), immutable (ADR-0023); roadmap tracked on Project #6 |
-| `c4-model` | Architecture docs | 9.0 | Wiki C4 + class + sequence diagrams kept in sync |
-| `xp-kanban` | Engineering practices | 8.7 | WIP limit 1, PR discipline, quality-first merges |
-| `definition-of-done` | DoD | 9.0 | High adherence to tests/coverage/checks before merge |
+| # | Skill | Dimension | Prev | New | Δ |
+|---|---|---|---|---|---|
+| 1 | ddd | Domain modeling | 9.5 | **9.6** | +0.1 |
+| 2 | clean-architecture | Layering | 9.5 | 9.5 | — |
+| 3 | screaming-architecture | Package intent | 9.0 | 9.0 | — |
+| 4 | solid-principles | SOLID | 8.9 | **9.4** | +0.5 |
+| 5 | fp-oo-kotlin | Functional Kotlin | 9.5 | 9.5 | — |
+| 6 | refactoring | Code health | 9.0 | **9.2** | +0.2 |
+| 7 | testing-and-observability | Test quality | 9.7 | 9.7 | — |
+| 8 | kotlin-quality-pipeline | CI gates | 9.7 | 9.7 | — |
+| 9 | openapi-quality | API docs | 9.0 | 9.0 | — |
+| 10 | db-migrations | Schema | 9.1 | 9.1 | — |
+| 11 | microservices-modular-monolith | Boundaries | 8.4 | **8.8** | +0.4 |
+| 12 | local-and-production-environment | Infra | 9.3 | 9.3 | — |
+| 13 | opentelemetry | Observability | 9.2 | 9.2 | — |
+| 14 | evolutionary-change | Change mgmt | 8.8 | **9.2** | +0.4 |
+| 15 | adr | Decision records | 9.6 | 9.6 | — |
+| 16 | c4-model | Architecture docs | 9.0 | 9.0 | — |
+| 17 | xp-kanban | Engineering practices | 8.7 | **9.4** | +0.7 |
+| 18 | definition-of-done | DoD | 9.0 | **9.2** | +0.2 |
 
----
+**Mean = 167.4 / 18 = 9.30.** Seven dimensions rose; eleven held with no regression.
 
-## Coverage (JaCoCo ≥ 98% per module — ADR-0029)
+## What moved, and why (evidence)
 
-| Module | ~Tests |
-|---|---|
-| `domain` | 197 |
-| `usecases` | 59 |
-| `sql_persistence` | 76 |
-| `http_api` | 155 |
-| `architecture` | 14 |
+- **XP/Kanban 8.7 → 9.4** — the "manual trust, not machine-enforced" cap is gone: `main` branch
+  protection is now enabled (3 required status checks, `enforce_admins`, linear history;
+  `approvals=0` is a deliberate solo-repo choice). GAP-BD fixed policy drift, added CODEOWNERS and
+  documented squash-only + revert-on-red; GAP-BH/BI added machine flow signals.
+- **SOLID 8.9 → 9.4** — both named debts cleared: GAP-BF removed the dead Board/Card/Step
+  ports+adapters (zero references remain), GAP-BE made the `Decision` write-path `when` exhaustive
+  with compile-anchored safety-net tests.
+- **Microservices/Modular 8.4 → 8.8** — the named cap (no context-boundary fitness function) is
+  closed by GAP-BG's `ContextBoundaryTest` (enforces one-way `simulation → kanban`); GAP-BF removed
+  dead cross-context ports. **Still below 9.0** by design — see residual debt.
+- **Evolutionary Change 8.8 → 9.2** — the flow-feedback layer now exists (GAP-BI:
+  `scripts/flow-metrics.sh` + `flow-2026-07.md` + non-blocking `flow-metrics` CI job + Grafana
+  panel); PR-size is machine-measured (GAP-BH `pr-size`); revert-on-red documented (GAP-BD). Held
+  below 9.3: a single baseline point, refreshed manually.
+- **DDD 9.6 / Refactoring 9.2 / DoD 9.2** — repository ports now exist only for aggregate roots
+  (GAP-BF); −605 lines of dead code removed (GAP-BF); PR-template/CI gate alignment + CODEOWNERS
+  (GAP-BD).
 
-**~501 tests total.** Gate is **≥ 98% instruction coverage per module** (raised from 97% in ADR-0029). Per-module excludes are framework infrastructure only (Ktor DSL synthetic lambdas, `MainKt`/`MigrationMainKt`, `DatabaseFactory`, request/response DTOs). Never lower a threshold to pass a PR.
+Gap → dimension map: BD → XP/Kanban + Evolutionary + DoD · BE → SOLID · BF → SOLID + Modular +
+Refactoring + DDD · BG → Modular · BH → Evolutionary · BI → Evolutionary + XP/Kanban.
 
-Test types: pure unit + Kotest property-based (`domain`), MockK + `runTest` (`usecases`), embedded PostgreSQL zonky (`sql_persistence`), Ktor `testApplication` + Pact (`http_api`), Konsist fitness functions (`architecture`).
+## Key metrics (current)
 
----
+- **Tests:** 488 across the four product modules + Konsist; pyramid = unit · Kotest property ·
+  embedded-Postgres integration · `testApplication` route · Pact contract.
+- **Coverage:** JaCoCo gate **≥ 98%/module** (ADR-0029); measured overall ~99%.
+- **Mutation (PITest, STRONGER):** domain 82 (gate 78) · usecases 60 (55) · sql_persistence 72
+  (65) · http_api 51 (45).
+- **Static analysis:** Detekt 2.0.0-alpha.5 `warningsAsErrors`, **0 violations** · KtLint 1.5.0, 0.
+- **Architecture fitness:** Konsist **14/14** fitness functions (Hexagonal, Ports placement,
+  Conventions, Domain purity, Context boundary).
+- **Supply chain:** CycloneDX SBOM + osv-scanner SCA, **blocking** (ADR-0025); 1 documented exception.
+- **Process:** `main` branch protection on (3 blocking checks, enforce_admins, linear history);
+  CI jobs `quality` · `supply-chain` · `pr-size` (non-blocking) · `flow-metrics` (non-blocking) ·
+  `build`.
+- **Runtime (prior baselines):** GraalVM Native Image — ~0.12 s startup, ~74 MiB RSS (ADR-0030→0032).
 
-## Mutation testing (PITest, STRONGER)
+## Residual debt & candidate gaps for the next cycle
 
-Per-module gates in each `build.gradle.kts`; CI runs `./gradlew pitestAll`.
+The only dimension still below 9.0 is **Microservices/Modular (8.8)**: the two bounded contexts
+share one `domain` module as a coarse shared kernel with compile-level cross-context references
+(`Scenario` holds a concrete `Board`; `SimulationEngine` imports kanban types; one unified DB
+schema with cross-context FKs). This is **intentional, deferred `[E]` structural debt** — raising
+it requires an ADR-approved extraction (context module split / ACL), a genuine candidate for a
+future cycle, not a quick fix.
 
-| Module | Gate | Scope |
-|---|---|---|
-| `domain` | **78** | `com.kanbanvision.domain.*` (whole module) |
-| `usecases` | **55** | `com.kanbanvision.usecases.*` |
-| `sql_persistence` | **65** | `com.kanbanvision.persistence.*` |
-| `http_api` | **45** | `plugins.*`, `adapters.*`, `events.*` (routes excluded — hang factory / 74% of mutants) |
+Other watch-items surfaced by the review (candidates, not executed here):
+- Primitive-obsession on identity — entity IDs are raw `String` rather than typed `@JvmInline`
+  value objects (`BoardId`/`CardId`) — DDD.
+- `OpenApi.kt:13` `@Suppress("LongMethod")` lacks the justifying comment the quality rule requires.
+- No automated dead-code detector to prevent port/adapter dead-code recurrence — Refactoring.
+- Stale doc references to the removed `JdbcBoardRepository` in `docs/politicas-explicitas.md` and
+  `.claude/rules/architecture.md` "Known Pitfalls" — doc hygiene.
+- k8s manifests not validated by a CI gate (kubeconform); no image-layer vuln scan (SCA is
+  SBOM-based only) — Infra.
 
----
-
-## Performance
-
-Multiple baselines in `docs/quality/` track the runtime evolution (JVM JIT → GraalVM JIT → OTel SDK → Native Image). Current production (Native Image): startup **0.12 s**, ~**74 MiB** RSS, **326 MB** image, ~2,300 req/s at 0% failures. Full numbers, methodology and the JIT-vs-Native trade-off: [Performance Load Testing](Performance-Load-Testing). k6 thresholds are an executable signal, never a PR gate (ADR-0027).
-
----
-
-## Strengths
-
-- Consistent domain terminology in code and persistence; typed refs, no string-id shortcuts in aggregates.
-- Robust CI gates: Detekt + KtLint + JaCoCo ≥ 98% + PITest (all 4 modules) + Konsist + Codecov.
-- ~501 tests spanning unit, property-based (Kotest 6.2.1), integration (zonky), route (Ktor), contract (Pact).
-- Complete observability: metrics, OTel SDK traces, structured logs, request correlation.
-- Supply chain gate (SBOM + SCA), architecture fitness functions, and performance baselines all wired into CI.
-- **Production hardening**: GraalVM Native Image (9× faster startup, −79% memory), hardened k8s, dedicated migration Job binary.
-
-## References
-
-[Development Guide](Development-Guide) · [Architecture Fitness Functions](Architecture-Fitness-Functions) · [Security Supply Chain](Security-Supply-Chain) · [Performance Load Testing](Performance-Load-Testing) · [GraalVM](GraalVM) · ADR index
+> These candidates belong on GitHub Project #6 as future gaps (ADR-0023: the board is the single
+> source of progress). This snapshot records the state; it does not schedule the work.
