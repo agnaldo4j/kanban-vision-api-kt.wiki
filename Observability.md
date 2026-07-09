@@ -59,11 +59,35 @@ Prometheus endpoint: `GET /metrics` (`text/plain; version=0.0.4`). Registered vi
 
 | Metric | Type | Description |
 |---|---|---|
+| `kanban_simulation_created_total` | Counter | Simulations created |
 | `kanban_simulation_days_executed_total` | Counter | Simulation days executed |
+| `kanban_card_moved_total` · `_blocked_total` · `_unblocked_total` · `_completed_total` | Counter | Per-card domain events |
 | `ktor_http_server_requests_seconds_*` | Timer | HTTP request latency/count (Ktor plugin) |
 | `jvm_*` | — | JVM metrics (Micrometer binders) |
 | `hikaricp_*` | — | HikariCP pool |
 | DB circuit-breaker gauges | Gauge | `DbCircuitBreaker.bindMetrics()` (ADR-0020) |
+
+### Domain-event → metric flow
+
+The `kanban_*` counters are not incremented ad hoc — they are the observability adapter for the domain events. A use case publishes `DomainEvent`s through the `EventPublisherPort`; the `MicrometerEventPublisher` (the http_api adapter bound in `AppModule`) maps each event type to a counter. This keeps `domain`/`usecases` free of Micrometer.
+
+```mermaid
+flowchart LR
+    subgraph uc["usecases"]
+      CS["CreateSimulationUseCase"]
+      RD["RunDayUseCase"]
+    end
+    CS -->|"SimulationCreated"| PORT["EventPublisherPort<br/>(usecases port)"]
+    RD -->|"SimulationDayExecuted<br/>CardMoved / Blocked / Unblocked / Completed"| PORT
+    PORT --> PUB["MicrometerEventPublisher<br/>(http_api adapter)"]
+    PUB --> C1["kanban_simulation_created_total"]
+    PUB --> C2["kanban_simulation_days_executed_total"]
+    PUB --> C3["kanban_card_moved_total"]
+    PUB --> C4["kanban_card_blocked_total"]
+    PUB --> C5["kanban_card_unblocked_total"]
+    PUB --> C6["kanban_card_completed_total"]
+    C1 & C2 & C3 & C4 & C5 & C6 --> PROM[("Prometheus /metrics")]
+```
 
 ---
 

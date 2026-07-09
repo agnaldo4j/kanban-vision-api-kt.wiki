@@ -64,6 +64,22 @@ Manifests in `k8s/`, assembled by `kustomization.yaml` (`secretGenerator` from `
 | `07-pdb.yml` | PodDisruptionBudget `minAvailable: 1` |
 | `09-migration-job.yml` | Migration Job (ADR-0013) — runs the native migration binary |
 
+### Topology
+
+```mermaid
+flowchart TB
+    ing["Ingress (nginx)<br/>kanban-vision.local"] --> svc["Service<br/>ClusterIP :80"]
+    svc --> dep["Deployment<br/>kanban-vision-api ×2"]
+    hpa["HPA 2–10<br/>CPU 70% · mem 80%"] -.->|scales| dep
+    pdb["PDB<br/>minAvailable 1"] -.->|guards| dep
+    cm["ConfigMap"] --> dep
+    sec["Secret"] --> dep
+    job["Migration Job<br/>kanban-vision-migrate"] -->|"Flyway (runs first)"| pg[("PostgreSQL")]
+    dep -->|"FLYWAY_ENABLED=false"| pg
+    classDef ext fill:#f3f4f6,stroke:#6b7280
+    class pg ext
+```
+
 ### Hardened Deployment
 
 - `securityContext`: `runAsNonRoot`, `runAsUser/fsGroup 1000`, `readOnlyRootFilesystem: true`, `capabilities: drop [ALL]`, writable `/tmp` `emptyDir`.
@@ -90,7 +106,22 @@ kubectl -n kanban-vision rollout status deployment/kanban-vision-api
 
 ## CI/CD (GitHub Actions)
 
-Workflow `.github/workflows/ci.yml` — three jobs, all on Java 25 Temurin.
+Workflow `.github/workflows/ci.yml` — **five jobs**, all on Java 25 Temurin. Two are **blocking** gates (`quality`, `supply-chain`), two are **non-blocking** PR signals (`pr-size`, `flow-metrics`), and `build` runs after the two blocking gates pass.
+
+```mermaid
+flowchart TB
+    PR["Pull Request / push to main"] --> Q & SC & PS & FM
+    Q["quality<br/>testAll + pitestAll<br/>(blocking)"]:::block
+    SC["supply-chain<br/>SBOM + osv-scanner<br/>(blocking)"]:::block
+    PS["pr-size<br/>≤400-line warn<br/>(non-blocking)"]:::soft
+    FM["flow-metrics<br/>cycle/lead/WIP<br/>(non-blocking)"]:::soft
+    Q --> B
+    SC --> B
+    B["build<br/>image + smoke test<br/>needs quality + supply-chain"]:::block
+    B -->|"main / tag"| GHCR[("ghcr.io push")]
+    classDef block fill:#dcfce7,stroke:#16a34a
+    classDef soft fill:#fef9c3,stroke:#ca8a04
+```
 
 ### Job `quality`
 
@@ -110,6 +141,14 @@ Parallel to `quality` — `./gradlew cyclonedxBom` → `osv-scanner` against OSV
 ### Job `build`
 
 Runs after both gates pass. On PRs it builds the image with `load: true` and runs a **smoke test** — starts the container against an ephemeral `postgres:16-alpine` and requires `/health/ready` (`OTEL_*=none`). On `main`/tags it pushes to GHCR.
+
+### Job `pr-size` (GAP-BH, non-blocking)
+
+Counts changed lines (`additions + deletions`) via the GitHub API, excluding generated GraalVM reachability metadata, and posts a **PR Size Report** comment warning when a PR exceeds the 400-line heuristic. Never fails the build.
+
+### Job `flow-metrics` (GAP-BI, non-blocking)
+
+Runs `scripts/flow-metrics.sh` (PR cycle time / lead time / cadence / size distribution / board WIP) and posts a rolling **Flow Metrics Report** comment. Never fails the build. Board WIP needs a PAT with `read:project` in the `FLOW_PROJECT_TOKEN` secret; otherwise that line reads "unavailable".
 
 ### Load Test (manual)
 
