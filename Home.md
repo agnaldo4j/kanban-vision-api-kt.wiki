@@ -64,7 +64,7 @@ Strict Dependency Rule (`domain ← usecases ← sql_persistence/http_api`) enfo
 | Rate limiting | 100 req/min per IP (`ktor-server-rate-limit`) |
 | Serialization | kotlinx.serialization |
 | DI | Koin 4.2.2 |
-| Persistence | Exposed DSL 1.3.1 + raw JDBC + HikariCP 7.1.0; Flyway 12.10.0 migrations; PostgreSQL |
+| Persistence | Exposed DSL 1.3.1 + HikariCP 7.1.0; Flyway 12.10.0 migrations; PostgreSQL |
 | Functional types | Arrow-kt 2.2.3 (Either, Raise, zipOrAccumulate) |
 | Metrics | Micrometer + Prometheus (`/metrics`) |
 | Tracing | OpenTelemetry SDK + library instrumentation → Grafana Tempo (**no javaagent** — ADR-0031) |
