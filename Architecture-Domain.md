@@ -22,7 +22,7 @@ Board.addStep(name, requiredAbility): Board   // unique step name per board; pos
 Board.addCard(step: StepRef, title, description = ""): Board   // step must belong to the board
 ```
 
-> **Hydration:** `JdbcBoardRepository.findById()` returns a board with no steps/cards. Use cases must hydrate (`board.copy(steps = …)`) before calling these methods.
+> **Note:** `Board` is a fully modeled aggregate, but after GAP-BF it has **no repository or use case** wired — there is no `Board` persistence today (see [SQL Persistence](Architecture-SQL-Persistence)). The `create`/`addStep`/`addCard` invariants are exercised by domain tests. When Board management is wired, load steps/cards and hydrate (`board.copy(steps = …)`) before calling the aggregate methods.
 
 ### `Simulation` — simulation aggregate root
 

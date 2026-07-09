@@ -8,7 +8,7 @@ Five Gradle modules (`settings.gradle.kts`):
 
 - [Domain](Architecture-Domain) — pure Kotlin, aggregates and the `SimulationEngine` domain service (zero frameworks)
 - [Usecases](Architecture-Usecases) — CQS application layer, ports (repository interfaces)
-- [SQL Persistence](Architecture-SQL-Persistence) — Exposed DSL + JDBC + HikariCP, Flyway, JSONB
+- [SQL Persistence](Architecture-SQL-Persistence) — Exposed DSL + HikariCP, Flyway, JSONB
 - [HTTP API](Architecture-HTTP-API) — Ktor (Netty), plugins, DTOs, OpenAPI
 - [Architecture Fitness Functions](Architecture-Fitness-Functions) — test-only `architecture/` module (Konsist)
 
@@ -29,6 +29,40 @@ Never: `domain → usecases`, `domain → http_api`, `usecases → http_api`.
 
 Package roots: `com.kanbanvision.domain`, `.usecases`, `.persistence`, `.httpapi`.
 
+### Module dependency map
+
+```mermaid
+flowchart LR
+    http["http_api<br/>Ktor · Netty"] --> uc["usecases<br/>CQS · ports"]
+    uc --> dom["domain<br/>pure Kotlin"]
+    per["sql_persistence<br/>Exposed · HikariCP"] --> dom
+    per --> uc
+    http -.->|"Koin wiring only"| per
+    arch["architecture<br/>test-only · Konsist"] -.->|"enforces the arrows"| http
+    classDef t fill:#fef9c3,stroke:#ca8a04
+    class arch t
+```
+
+---
+
+## C4 — system context
+
+The big picture: who uses the system and what it talks to.
+
+```mermaid
+flowchart TB
+    dev([Developer / API client]):::actor
+    sys["Kanban Vision API<br/>Kanban flow simulator (REST)"]:::sys
+    pg[("PostgreSQL")]:::ext
+    obs["Prometheus · Grafana · Tempo<br/>(observability)"]:::ext
+    dev -->|"REST + JWT Bearer"| sys
+    sys -->|"reads / writes"| pg
+    sys -->|"metrics · traces"| obs
+    classDef actor fill:#dbeafe,stroke:#2563eb
+    classDef sys fill:#dcfce7,stroke:#16a34a
+    classDef ext fill:#f3f4f6,stroke:#6b7280
+```
+
 ---
 
 ## C4 — container view
@@ -41,7 +75,7 @@ flowchart LR
       API[http_api\nKtor 3.5 · Netty\nOpenAPI · JWT · Rate Limit]
       UC[usecases\nCQS · SimulationEnginePort]
       DOM[domain\nBoard · Simulation\nSimulationEngine]
-      PER[sql_persistence\nExposed · JDBC · HikariCP\nFlyway]
+      PER[sql_persistence\nExposed DSL · HikariCP\nFlyway]
     end
 
     DB[(PostgreSQL)]
