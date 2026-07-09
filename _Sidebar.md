@@ -3,6 +3,7 @@
 **Overview**
 - [Home](Home)
 - [Architecture](Architecture)
+- [Diagrams](Diagrams)
 - [API Reference](API-Reference)
 - [Development Guide](Development-Guide)
 

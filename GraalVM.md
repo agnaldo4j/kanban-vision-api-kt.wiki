@@ -36,7 +36,24 @@ Native Image compiles ahead-of-time under a **closed-world assumption**: all rea
 
 ## The build — two native binaries
 
-The multi-stage `Dockerfile` compiles **two** binaries in one build stage (`container-registry.oracle.com/graalvm/native-image:25`):
+The multi-stage `Dockerfile` compiles **two** binaries in one build stage (`container-registry.oracle.com/graalvm/native-image:25`). The same Kotlin source powers both the JVM path (dev/tests/gates) and the native production build:
+
+```mermaid
+flowchart TB
+    src["Kotlin source<br/>:http_api + modules"] --> jvm & nat
+    subgraph jvmpath["JVM — dev / tests / CI gates"]
+      jvm["Temurin 25<br/>testAll · pitest · buildFatJar"]
+    end
+    subgraph natpath["Native — production (Docker build)"]
+      nat["graalvm/native-image:25"]
+      meta["reachability metadata<br/>tool-generated + manual"] --> nat
+      nat --> app["kanban-vision-api<br/>(app binary)"]
+      nat --> mig["kanban-vision-migrate<br/>(migration binary)"]
+      app & mig --> img["oraclelinux:9-slim<br/>326 MB · non-root"]
+    end
+    classDef prod fill:#dcfce7,stroke:#16a34a
+    class img prod
+```
 
 ```bash
 ./gradlew :http_api:nativeCompile :http_api:nativeMigrationCompile \

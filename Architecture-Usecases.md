@@ -23,7 +23,7 @@ The analytics queries (list / days / cfd) are ADR-0015.
 
 ## Ports
 
-- **Repository ports** (`repositories/`, all `suspend` → `Either`): `BoardRepository`, `StepRepository`, `CardRepository`, `OrganizationRepository`, `SimulationRepository` (`findAll(orgId, page, size)`, `countByOrganization`), `SnapshotRepository` (`findByDay`, `findAllBySimulation`).
+- **Repository ports** (`repositories/`, all `suspend` → `Either`) — **three**, after GAP-BF removed the unused Board/Step/Card ports: `OrganizationRepository`, `SimulationRepository` (`findAll(orgId, page, size)`, `countByOrganization`), `SnapshotRepository` (`findByDay`, `findAllBySimulation`).
 - **`SimulationEnginePort`** + `DefaultSimulationEngine` — delegates day execution to the domain `SimulationEngine.runDay`; lets use-case tests mock the engine and lets the route wrap it in an OTel span.
 - **`EventPublisherPort`** — publishes `DomainEvent`s (implemented by a Micrometer publisher — ADR-0010).
 

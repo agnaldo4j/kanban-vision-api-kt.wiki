@@ -46,6 +46,21 @@ JWT_DEV_MODE=true GRAFANA_ADMIN_PASSWORD=admin docker compose up --build
 
 > `--build` compiles the **Native Image** (several minutes, Docker VM ≥ 10 GB). For a fast inner loop, use the JVM path below.
 
+```mermaid
+flowchart LR
+    dev(["docker compose up --build"]) --> app["app :8080<br/>native image"]
+    dev --> pg[("postgres :5432")]
+    dev --> prom["prometheus :9090"]
+    dev --> graf["grafana :3000"]
+    dev --> tempo["tempo :3200"]
+    app --> pg
+    app -->|/metrics| prom
+    prom --> graf
+    jvm(["gradlew :http_api:run<br/>fast JVM loop"]) -.->|"needs a reachable"| pg
+    classDef fast fill:#fef9c3,stroke:#ca8a04
+    class jvm fast
+```
+
 ### 3. Fast JVM inner loop (no native build)
 
 The app runs Flyway migrations and opens a HikariCP pool at startup, so it **needs a reachable PostgreSQL** even without Docker for the app itself. Start only the database, then run on the JVM:
@@ -132,13 +147,7 @@ Quality thresholds and config files (`detekt.yml`, `.editorconfig`, convention p
 
 ## Common pitfalls
 
-**Board hydration in use cases** — `BoardRepository.findById()` returns a board with no steps/cards loaded. Hydrate before calling aggregate methods:
-
-```kotlin
-val steps = stepRepository.findByBoardId(boardId)
-val hydrated = board.copy(steps = steps)
-hydrated.addStep(name, ability)   // invariant checked
-```
+**Board management is not wired** — after GAP-BF there is no `Board`/`Step`/`Card` repository or use case. The `Board` aggregate still exists and its invariants are exercised by domain tests, but there is no `BoardRepository.findById()` today. If Board persistence is added, load steps/cards and hydrate (`board.copy(steps = …)`) before calling the aggregate methods.
 
 **`raise()` inside `either {}`** — it's a member of `Raise<E>`, available implicitly in the DSL. Do **not** `import arrow.core.raise.raise` (not a top-level function).
 
