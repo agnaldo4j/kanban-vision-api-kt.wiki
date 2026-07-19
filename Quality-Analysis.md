@@ -8,23 +8,27 @@ single `:domain` module into three bounded-context modules — `domain-common`, 
 fitness function. Each of the 22 dimensions was re-assessed with the corresponding `/skill` rubric and
 the live CI signals.
 
-## Overall — 9.22 / 10  (was 9.12)
+## Overall — 9.28 / 10  (was 9.12)
 
 **Method (reproducible):** the overall is the **simple arithmetic mean of the dimension scores** —
-recomputable from the table (`202.9 / 22 = 9.22`).
+recomputable from the table (`204.2 / 22 = 9.28`).
 
-The headline is a single structural change realised across eight small PRs:
-- **Microservices / Modular Monolith 8.8 → 9.4** — the intentional `[E]` structural debt named last
-  cycle ("the two contexts share one `domain` module … raising it needs an ADR-approved extraction,
-  not a quick fix") is **resolved**. The context boundary is now a physical Gradle-module boundary, and
-  the `simulation → kanban → common` direction is machine-enforced. **It crosses 9.0 for the first
-  time; only three dimensions now sit below 9.0.**
-- The extraction rippled honest gains into **Circular-dependency control (7.8 → 8.3)**, **Screaming
-  Architecture (9.0 → 9.3)**, and small bumps to DDD, Clean Architecture, Refactoring, ADR, c4-model
-  and Evolutionary Change.
+Two things move the headline, and honesty demands both:
+- **Microservices / Modular Monolith 8.8 → 9.4** — the intentional `[E]` structural debt ("the two
+  contexts share one `domain` module … raising it needs an ADR-approved extraction, not a quick fix")
+  is **resolved** by ADR-0038: a physical Gradle-module boundary with the `simulation → kanban → common`
+  direction machine-enforced. It rippled gains into **Circular-dependency control (7.8 → 8.3)**,
+  **Screaming Architecture (9.0 → 9.3)**, and small bumps to DDD, Clean Architecture, Refactoring, ADR,
+  c4-model and Evolutionary Change.
+- **A genuine full re-score corrected three dimensions the July scorecard held stale** (fixed by
+  intervening gaps, verified against the code): **Security 8.5 → 9.0** (GAP-BK Swagger gating; GAP-BL
+  HSTS + `/auth` limit + spoof-resistant XFF keying; org-scoped JWT), **Performance 8.0 → 8.7** (GAP-BO
+  stress/soak/spike + `perf-regression.sh`), **GraalVM 9.0 → 9.1** (GAP-BM native error-path).
+
+**Only two dimensions now sit below 9.0** (Performance 8.7, Circular-dependency 8.3).
 
 > Overlap note: excluding the two overlapping rows (GraalVM, Circular-dependency control) the
-> **20-skill** mean is **9.28** (`185.6 / 20`).
+> **20-skill** mean is **9.34** (`186.8 / 20`).
 
 ## 22-skill scorecard
 
@@ -48,12 +52,12 @@ The headline is a single structural change realised across eight small PRs:
 | 16 | c4-model | Architecture docs | 9.0 | **9.2** | +0.2 |
 | 17 | xp-kanban | Engineering practices | 9.4 | 9.4 | — |
 | 18 | definition-of-done | DoD | 9.2 | 9.2 | — |
-| 19 | owasp | Security | 8.5 | 8.5 | — |
-| 20 | load-testing | Performance efficiency | 8.0 | 8.0 | — |
-| 21 | graalvm | GraalVM / Native runtime | 9.0 | 9.0 | — |
+| 19 | owasp | Security | 8.5 | **9.0** | +0.5 |
+| 20 | load-testing | Performance efficiency | 8.0 | **8.7** | +0.7 |
+| 21 | graalvm | GraalVM / Native runtime | 9.0 | **9.1** | +0.1 |
 | 22 | circular-dependency-control | Circular-dependency control | 7.8 | **8.3** | +0.5 |
 
-**Mean = 202.9 / 22 = 9.22.** Nine dimensions rose; thirteen held; none regressed.
+**Mean = 204.2 / 22 = 9.28.** Twelve dimensions rose; ten held; none regressed.
 
 ## What moved, and why (evidence)
 
@@ -95,15 +99,15 @@ The headline is a single structural change realised across eight small PRs:
 
 ## Residual debt & candidate gaps for the next cycle
 
-- **Security (8.5) — highest-value:** JWT verifies only the audience, not an `organizationId` claim; no
-  caller-vs-resource ownership check (IDOR / cross-tenant); Swagger mounted unconditionally; no HSTS;
-  rate limit keyed on a spoofable first `X-Forwarded-For`.
-- **Performance (8.0):** single manual k6 baseline; no stress/soak/spike, no automated regression gate.
+- **Performance (8.7):** profiles + comparator exist (GAP-BO) but stay **manual by design** (ADR-0027 —
+  CI runners too noisy for a stable machine-dependent baseline); no per-PR regression gate; single env.
 - **Circular-dependency (8.3):** class↔class cycles within a single package still not detected.
+- **Security (9.0):** the concrete IDOR/header/rate-limit residuals are closed (GAP-BK/BL); what remains
+  is lower-leverage — HS256 symmetric JWT, no automated DAST/pentest.
 - **Microservices (9.4):** remaining cap is the unified DB schema with cross-context FKs (deferred
   Option 4 — an `[E]` decision with no current demand).
-- **GraalVM (9.0):** `DomainErrorResponse` native error-path serialization relies on reachability
-  metadata; native all-route smoke is manual.
+- **GraalVM (9.1):** error-path serialization fixed (GAP-BM); native all-route smoke is still a probed
+  subset.
 
 ## References
 
