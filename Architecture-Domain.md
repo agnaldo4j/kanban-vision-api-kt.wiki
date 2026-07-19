@@ -2,13 +2,37 @@
 
 Pure business rules and invariants of the Kanban simulator. **Zero framework dependencies** (enforced by `DomainPurityTest`). This page is the reference for the model and the ubiquitous language.
 
+Since **ADR-0038** the domain is split by bounded context into three Gradle modules
+(`domain-simulation → domain-kanban → domain-common`); the package FQNs are unchanged
+(`com.kanbanvision.domain.*`).
+
 ---
 
-## Base contracts
+## Module partition
 
-- `interface Domain { val id: String; val audit: Audit }` — every entity implements it.
+```mermaid
+flowchart LR
+    subgraph DS["domain-simulation — Simulation BC"]
+      SIM["Simulation · Scenario · ScenarioRules<br/>SimulationEngine · DailySnapshot · Movement<br/>Decision · DomainEvent · SimulationError<br/>ids: SimulationId · ScenarioId"]
+    end
+    subgraph DK["domain-kanban — Kanban Management BC"]
+      KAN["Board · Card · Step · Worker · Ability<br/>Organization · Tribe · Squad · PolicySet<br/>KanbanError · ids: BoardId · StepId · CardId"]
+    end
+    subgraph DC["domain-common — base kernel"]
+      COM["Domain&lt;ID&gt; · Audit<br/>DomainError (interface) · CommonError"]
+    end
+    DS --> DK --> DC
+    DS --> DC
+```
+
+---
+
+## Base contracts (`domain-common`)
+
+- `interface Domain<ID> { val id: ID; val audit: Audit }` — every entity implements it; `ID` is a per-context value class (ADR-0034) or `String`.
 - `Audit(createdAt, updatedAt, deletedAt?)` — `updatedAt`/`deletedAt` never precede `createdAt`.
-- **Typed references** (`Refs.kt`): `BoardRef`, `StepRef`, `SimulationRef`, `ScenarioRef` (non-blank id) with `toRef()` extensions, so cross-aggregate references are checked at compile time (`Step.board: BoardRef`, `Card.step: StepRef`).
+- `interface DomainError` (open) + `sealed interface CommonError : DomainError` (generic errors).
+- **Opaque value-class IDs** (ADR-0034), split by context in `Refs.kt`: `BoardId`/`StepId`/`CardId` in `domain-kanban`, `SimulationId`/`ScenarioId` in `domain-simulation` — `@JvmInline value class`, framework-free, serialized as `String` at the boundary (`Step.board: BoardId`, `Card.step: StepId`).
 
 ---
 
@@ -41,7 +65,7 @@ Fields: `name`, `currentDay: SimulationDay`, `status`, `organization`, `scenario
 classDiagram
 direction LR
 
-class Domain { <<interface>> +id: String +audit: Audit }
+class Domain~ID~ { <<interface>> +id: ID +audit: Audit }
 class Audit { +createdAt: Instant +updatedAt: Instant +deletedAt: Instant? }
 
 class Organization { +name: String +tribes: List~Tribe~ }
@@ -51,17 +75,17 @@ class Worker { +name: String +abilities: Set~Ability~ +generateDailyCapacities(r
 class Ability { +name: AbilityName +seniority: Seniority }
 
 class Board { +name: String +steps: List~Step~ +create(name) +addStep(name, ability) +addCard(step, title, desc) }
-class Step { +board: BoardRef +name: String +position: Int +requiredAbility: AbilityName +cards: List~Card~ +workers: List~Worker~ +assignWorker(w) +executeCard(w, card, caps) ExecutionResult }
-class Card { +step: StepRef +title +position: Int +serviceClass: ServiceClass +state: CardState +agingDays: Int +analysisEffort +developmentEffort +testEffort +deployEffort +advance() +block() +moveTo(step,pos) +consumeEffort(ab,pts,now) +incrementAge() }
+class Step { +board: BoardId +name: String +position: Int +requiredAbility: AbilityName +cards: List~Card~ +workers: List~Worker~ +assignWorker(w) +executeCard(w, card, caps) ExecutionResult }
+class Card { +step: StepId +title +position: Int +serviceClass: ServiceClass +state: CardState +agingDays: Int +analysisEffort +developmentEffort +testEffort +deployEffort +advance() +block() +moveTo(step,pos) +consumeEffort(ab,pts,now) +incrementAge() }
 
 class Simulation { +name: String +currentDay: SimulationDay +status: SimulationStatus +decisions: List~Decision~ +history: List~DailySnapshot~ }
 class Scenario { +name: String +rules: ScenarioRules +board: Board }
 class ScenarioRules { +policySet: PolicySet +wipLimit: Int +teamSize: Int +seedValue: Long }
 class PolicySet { +wipLimit: Int }
 
-class DailySnapshot { +simulation: SimulationRef +scenario: ScenarioRef +day: SimulationDay +metrics: FlowMetrics +movements: List~Movement~ }
+class DailySnapshot { +simulation: SimulationId +scenario: ScenarioId +day: SimulationDay +metrics: FlowMetrics +movements: List~Movement~ }
 class FlowMetrics { +throughput: Int +wipCount: Int +blockedCount: Int +avgAgingDays: Double }
-class Movement { +type: MovementType +cardId: String +day: SimulationDay +reason: String }
+class Movement { +type: MovementType +cardId: CardId +day: SimulationDay +reason: String }
 
 class AbilityName { <<enum>> PRODUCT_MANAGER DEVELOPER TESTER DEPLOYER }
 class Seniority { <<enum>> JR PL SR }
@@ -149,7 +173,7 @@ Per-day pipeline (immutable; each phase returns its cards + movements, concatena
 | `STANDARD` | Normal | Shuffled within the class |
 | `INTANGIBLE` | Lowest | Yields to all others (tech debt / DX) |
 
-**Errors & events** — `DomainError` (sealed): `ValidationError`, `*NotFound`, `InvalidDecision`, `DayAlreadyExecuted`, `PersistenceError`, `ServiceUnavailable`. `DomainEvent` (sealed): `SimulationCreated`, `SimulationDayExecuted`, `CardMoved/Blocked/Unblocked/Completed` (ADR-0010).
+**Errors & events** — `DomainError` is an **open interface** (`domain-common`) with per-context `sealed` groups so each group can live in its own module (ADR-0038): `CommonError` (`ValidationError`, `PersistenceError`, `ServiceUnavailable`, `Forbidden`) in `domain-common`; `KanbanError` (`BoardNotFound`, `CardNotFound`, `StepNotFound`, `OrganizationNotFound`) in `domain-kanban`; `SimulationError` (`SimulationNotFound`, `InvalidDecision`, `DayAlreadyExecuted`) in `domain-simulation`. The top-level `when` loses exhaustiveness → the HTTP mapper is total with a fail-closed `else`. `DomainEvent` (sealed, `domain-simulation`): `SimulationCreated`, `SimulationDayExecuted`, `CardMoved/Blocked/Unblocked/Completed` (ADR-0010).
 
 ## References
 

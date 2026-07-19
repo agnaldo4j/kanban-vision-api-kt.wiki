@@ -70,7 +70,7 @@ Strict Dependency Rule (`domain ← usecases ← sql_persistence/http_api`) enfo
 | Tracing | OpenTelemetry SDK + library instrumentation → Grafana Tempo (**no javaagent** — ADR-0031) |
 | Logs | SLF4J + Logback + logstash JSON encoder (`LOG_FORMAT=json`); MDC `trace_id`/`span_id` |
 | Testing | JUnit 6.1.1 + MockK 1.14.11 + zonky embedded PostgreSQL + Kotest 6.2.1 property tests + Pact JVM 4.7.3 |
-| Mutation testing | PITest 1.25.3 (STRONGER) — gates `domain` 78 · `usecases` 55 · `sql_persistence` 65 · `http_api` 45 |
+| Mutation testing | PITest 1.25.3 (STRONGER) — gates `domain-common` 90 · `domain-kanban` 78 · `domain-simulation` 73 · `usecases` 55 · `sql_persistence` 65 · `http_api` 45 |
 | Fitness functions | Konsist 0.17.3 — test-only `architecture/` module (ADR-0026) |
 | Supply chain | CycloneDX SBOM 3.2.4 + osv-scanner v2 SCA — blocking gate (ADR-0025) |
 | Load testing | k6 2.x — `load/simulation-journey.js`, baselines in `docs/quality/` (ADR-0027) — see [Performance Load Testing](Performance-Load-Testing) |

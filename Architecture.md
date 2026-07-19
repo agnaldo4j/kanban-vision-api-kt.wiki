@@ -4,28 +4,30 @@ Hexagonal / Clean Architecture. This page is the cross-cutting index; each modul
 
 ## Modules
 
-Five Gradle modules (`settings.gradle.kts`):
+Seven Gradle modules (`settings.gradle.kts`). Since ADR-0038 the domain is split by bounded context into three pure-Kotlin modules with the graph `domain-simulation → domain-kanban → domain-common`:
 
-- [Domain](Architecture-Domain) — pure Kotlin, aggregates and the `SimulationEngine` domain service (zero frameworks)
+- [Domain](Architecture-Domain) — three modules, zero frameworks:
+  - **`domain-common`** — base kernel: `Domain`/`Audit`, `DomainError`/`CommonError`
+  - **`domain-kanban`** — Kanban Management BC: `Board`/`Card`/`Step`/`Worker`/`Ability`, `Organization`/`Tribe`/`Squad`/`PolicySet`, `KanbanError`
+  - **`domain-simulation`** — Simulation BC: `Simulation`/`Scenario`/`SimulationEngine`/`DailySnapshot`, `DomainEvent`, `SimulationError`
 - [Usecases](Architecture-Usecases) — CQS application layer, ports (repository interfaces)
 - [SQL Persistence](Architecture-SQL-Persistence) — Exposed DSL + HikariCP, Flyway, JSONB
 - [HTTP API](Architecture-HTTP-API) — Ktor (Netty), plugins, DTOs, OpenAPI
-- [Architecture Fitness Functions](Architecture-Fitness-Functions) — test-only `architecture/` module (Konsist)
+- [Architecture Fitness Functions](Architecture-Fitness-Functions) — test-only `architecture/` module (Konsist + JUnit)
 
 ---
 
 ## The Dependency Rule
 
 ```
-http_api → usecases → domain
-sql_persistence → domain
-sql_persistence → usecases   (implements ports)
+http_api → usecases → domain-simulation → domain-kanban → domain-common
+sql_persistence → (domain-simulation · domain-kanban · domain-common) + usecases
 http_api → sql_persistence   (wiring only, via Koin AppModule)
 ```
 
-Never: `domain → usecases`, `domain → http_api`, `usecases → http_api`.
+Never: `domain-* → usecases`, `domain-* → http_api`, `usecases → http_api`, or an inverted domain edge (`domain-common → domain-kanban`, `domain-kanban → domain-simulation`).
 
-> **Enforced by fitness functions** (ADR-0026): the Dependency Rule, `domain` purity, and port placement are Konsist tests in the `architecture/` module — they run in `testAll` and fail CI. See [Architecture Fitness Functions](Architecture-Fitness-Functions).
+> **Enforced by fitness functions** (ADR-0026): the Dependency Rule, domain purity, port placement, the bounded-context boundary, whole-graph package acyclicity, and the **`project`-dependency graph** `simulation → kanban → common` (`ProjectDependencyGraphTest`, ADR-0038) are Konsist + JUnit tests in the `architecture/` module — they run in `testAll` and fail CI. See [Architecture Fitness Functions](Architecture-Fitness-Functions).
 
 Package roots: `com.kanbanvision.domain`, `.usecases`, `.persistence`, `.httpapi`.
 
@@ -34,12 +36,17 @@ Package roots: `com.kanbanvision.domain`, `.usecases`, `.persistence`, `.httpapi
 ```mermaid
 flowchart LR
     http["http_api<br/>Ktor · Netty"] --> uc["usecases<br/>CQS · ports"]
-    uc --> dom["domain<br/>pure Kotlin"]
-    per["sql_persistence<br/>Exposed · HikariCP"] --> dom
+    uc --> ds["domain-simulation<br/>Simulation BC"]
+    ds --> dk["domain-kanban<br/>Kanban Mgmt BC"]
+    dk --> dc["domain-common<br/>base kernel"]
+    ds --> dc
+    per["sql_persistence<br/>Exposed · HikariCP"] --> ds
     per --> uc
     http -.->|"Koin wiring only"| per
-    arch["architecture<br/>test-only · Konsist"] -.->|"enforces the arrows"| http
+    arch["architecture<br/>test-only · Konsist + JUnit"] -.->|"enforces the arrows"| http
+    classDef d fill:#dcfce7,stroke:#16a34a
     classDef t fill:#fef9c3,stroke:#ca8a04
+    class ds,dk,dc d
     class arch t
 ```
 
@@ -74,7 +81,9 @@ flowchart LR
     subgraph kanban-vision-api-kt [GraalVM Native Image · Oracle Linux 9 slim]
       API[http_api\nKtor 3.5 · Netty\nOpenAPI · JWT · Rate Limit]
       UC[usecases\nCQS · SimulationEnginePort]
-      DOM[domain\nBoard · Simulation\nSimulationEngine]
+      DS[domain-simulation\nSimulation · Scenario\nSimulationEngine]
+      DK[domain-kanban\nBoard · Card · Step\nOrganization]
+      DC[domain-common\nDomain · Audit · DomainError]
       PER[sql_persistence\nExposed DSL · HikariCP\nFlyway]
     end
 
@@ -88,7 +97,9 @@ flowchart LR
     end
 
     API --> UC
-    UC --> DOM
+    UC --> DS
+    DS --> DK
+    DK --> DC
     UC --> PER
     PER --> DB
     MIG -->|Flyway| DB

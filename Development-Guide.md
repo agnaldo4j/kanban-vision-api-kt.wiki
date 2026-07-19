@@ -78,8 +78,8 @@ JWT_DEV_MODE=true ./gradlew :http_api:run   # connects to localhost:5432; overri
 
 ```bash
 ./gradlew testAll                                # all tests + quality gates (Detekt, KtLint, JaCoCo, Konsist)
-./gradlew :domain:test                           # a single module
-./gradlew :domain:test --tests "*.BoardTest"     # a single class
+./gradlew :domain-simulation:test                # a single module
+./gradlew :domain-kanban:test --tests "*.BoardTest"   # a single class
 ./gradlew ktlintFormat                           # auto-fix formatting
 ./gradlew :http_api:buildFatJar                  # fat JAR (JVM)
 
@@ -87,7 +87,7 @@ JWT_DEV_MODE=true ./gradlew :http_api:run   # connects to localhost:5432; overri
 ./gradlew :architecture:test                     # ADR-0026
 
 # Mutation testing (opt-in locally; mandatory in CI)
-./gradlew pitestAll                              # domain 78 · usecases 55 · sql_persistence 65 · http_api 45
+./gradlew pitestAll                              # domain-common 90 · domain-kanban 78 · domain-simulation 73 · usecases 55 · sql_persistence 65 · http_api 45
 # Reports: <module>/build/reports/pitest/index.html
 
 # Supply chain (SBOM + SCA — see Security-Supply-Chain)
@@ -101,11 +101,11 @@ osv-scanner --config=osv-scanner.toml --sbom=build/reports/cyclonedx/bom.json
 
 | Module | Approach | ~Tests |
 |---|---|---|
-| `domain` | Pure unit + **Kotest property-based** (no mocks, no framework) | 197 |
-| `usecases` | MockK-isolated ports + `runTest` | 59 |
-| `sql_persistence` | Integration with embedded PostgreSQL (zonky) — never mock the DB | 76 |
-| `http_api` | Ktor `testApplication` + Koin + Pact consumer/provider | 155 |
-| `architecture` | Konsist fitness functions | 14 |
+| `domain-common` · `domain-kanban` · `domain-simulation` | Pure unit + **Kotest property-based** (no mocks, no framework) | 212 |
+| `usecases` | MockK-isolated ports + `runTest` | 70 |
+| `sql_persistence` | Integration with embedded PostgreSQL (zonky) — never mock the DB | 60 |
+| `http_api` | Ktor `testApplication` + Koin + Pact consumer/provider | 182 |
+| `architecture` | Konsist + JUnit fitness functions | 19 |
 
 **~501 tests total.** Quality gate: **JaCoCo ≥ 98% per module** (ADR-0029). Never lower a threshold to pass a PR.
 
@@ -139,7 +139,7 @@ Run by CI and by `./gradlew testAll`:
 - **KtLint** — zero formatting errors (`./gradlew ktlintFormat` fixes)
 - **JaCoCo** — ≥ 98% instruction coverage per module (ADR-0029)
 - **Konsist** — architecture fitness functions (ADR-0026)
-- **PITest** — mutation gates per module (in CI: `domain` + `usecases` mandatory)
+- **PITest** — mutation gates per module (all 6 product modules mandatory in CI via `pitestAll`)
 
 Quality thresholds and config files (`detekt.yml`, `.editorconfig`, convention plugin) are **never edited** to pass — fix the code.
 

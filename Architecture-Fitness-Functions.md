@@ -1,4 +1,4 @@
-# Architecture Fitness Functions (Konsist)
+# Architecture Fitness Functions (Konsist + JUnit)
 
 > Decision: [ADR-0026](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/adr/ADR-0026-fitness-functions-konsist.md).
 
@@ -6,21 +6,33 @@ The hexagonal-architecture invariants are **executable tests** (Konsist 0.17.3 +
 
 ---
 
-## The four test classes
+## The eight suites (19 fitness tests)
 
 `architecture/src/test/kotlin/com/kanbanvision/architecture/`:
 
 ### `HexagonalArchitectureTest` — the Dependency Rule
 Four `Layer`s (`Domain`, `UseCases`, `Persistence`, `HttpApi`) with:
-- `domain` depends on nothing.
+- `domain` depends on nothing (the `Domain` layer spans all three domain modules via the `com.kanbanvision.domain..` package glob).
 - `usecases` depends only on `domain`.
 - `persistence` depends only on `domain` + `usecases`.
 - `httpApi` is outermost (may depend on all inner layers; nothing depends on it).
 
 The single dependency direction also guarantees **no cross-layer cycles**. The `http_api → sql_persistence` edge is allowed only for DI wiring in `AppModule` (see ConventionsTest).
 
+### `ProjectDependencyGraphTest` — the domain module graph (ADR-0038)
+Asserts the Gradle **`project`-dependency** graph `domain-simulation → domain-kanban → domain-common` — no inversion, and `domain-common` declares no domain-module dep. `HexagonalArchitectureTest` can't see this: it checks package/source imports, but `implementation` scope only limits *transitive exposure* — it wouldn't stop `domain-kanban implementation(project(":domain-simulation"))`. Konsist has no API for `project` deps, so this test **parses the `build.gradle.kts`** (tolerant to multiline / `project(path = …)` forms; comment-stripped).
+
+### `ContextBoundaryTest` — Kanban Management BC ↛ Simulation BC
+The Kanban Management packages (`model.kanban`, `model.organization`) must not import or reference the Simulation packages (`model.simulation`, `domain.simulation`) — the customer-supplier edge is one-way. Module-agnostic: scopes all production and filters by package, so it survived the module extraction.
+
+### `PackageCycleTest` — whole-graph package acyclicity
+Builds the import→package graph across every production module and DFS-detects cycles (Konsist has no cycle primitive). Package granularity (GAP-BN).
+
+### `ContractPackageTest` — module-private `*.internal` packages
+Any package whose path contains an `internal` segment is private to its owning module; no other module may import or fully-qualify it — the cheap JPMS-`exports` equivalent (ADR-0033). Only `di/AppModule.kt` is exempt.
+
 ### `DomainPurityTest` — domain stays pure
-`domain/src/main` imports none of: `io.ktor.`, `org.koin.`, `org.jetbrains.exposed.`, `java.sql.`, `javax.`, `jakarta.`, `org.slf4j.`, `kotlinx.serialization.`, `com.zaxxer.`, `org.flywaydb.`, `io.micrometer.` (Arrow-kt is allowed as pure FP).
+The three domain modules import none of: `io.ktor.`, `org.koin.`, `org.jetbrains.exposed.`, `java.sql.`, `javax.`, `jakarta.`, `org.slf4j.`, `kotlinx.serialization.`, `com.zaxxer.`, `org.flywaydb.`, `io.micrometer.` (Arrow-kt is allowed as pure FP). Module-agnostic: scopes all production and filters to `com.kanbanvision.domain` so it covers `domain-common`/`domain-kanban`/`domain-simulation`.
 
 ### `PortsPlacementTest` — ports vs adapters
 - Every `interface *Repository` lives in `com.kanbanvision.usecases.repositories` (ports **never** in `domain`).
@@ -50,7 +62,7 @@ Each PR gets an **Architecture Fitness Report** comment with the rule-by-rule ta
 ## Implementation details that matter
 
 - **Scoped by sources, not classpath** — `Konsist.scopeFromProduction()` scans every module's `src/main` by path, so `architecture/` needs no project dependencies. `assertTrue` throws on an empty list: an empty scope never passes silently.
-- **Build-cache correctness (ADR-0026 requirement)** — the scanned `src/main` dirs are declared as `inputs` of the `test` task in `architecture/build.gradle.kts`. Without this, a PR touching only `domain/` would reuse a stale-green cached result.
+- **Build-cache correctness (ADR-0026 requirement)** — the scanned `src/main` dirs (and, for `ProjectDependencyGraphTest`, each module's `build.gradle.kts` + a `rootDir` system property) are declared as `inputs` of the `test` task in `architecture/build.gradle.kts`. Without this, a PR touching only one domain module would reuse a stale-green cached result.
 - **JUnit Platform** — Konsist needs Platform 1.x; an explicit `junit-platform-launcher` aligns the classpath.
 
 ## Adding a rule

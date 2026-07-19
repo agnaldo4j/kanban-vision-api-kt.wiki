@@ -129,7 +129,7 @@ flowchart TB
 flowchart LR
     Push[Push / PR] --> Setup[Setup Java 25]
     Setup --> Test[./gradlew testAll\nDetekt 2 + KtLint + JaCoCo 98% + tests + Konsist]
-    Test --> Pit[./gradlew pitestAll\nPITest domain 78 · usecases 55 · sql 65 · http 45]
+    Test --> Pit[./gradlew pitestAll\nPITest domain-common/kanban/simulation · usecases · sql · http]
     Pit --> Comment[PR comments\nDetekt · JaCoCo · PITest · Konsist]
     Comment --> Codecov[Upload Codecov]
 ```
