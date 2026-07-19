@@ -108,6 +108,14 @@ Each row links its source doc. Headline numbers only — see the docs for full t
 
 `Actions → Load Test (manual)` (`.github/workflows/load-test.yml`, `workflow_dispatch` — **never a PR gate**): pick the profile, boots the compose stack, waits on `/health`, seeds the org, runs k6, uploads `k6-summary.json` (30 days). Shared-runner numbers are a smoke signal — the **official baseline is always local**.
 
+## Scheduled CI signal — tripwire (ADR-0039)
+
+`Actions → Performance Regression (scheduled)` (`.github/workflows/perf-regression.yml`) runs **weekly** (cron) and on demand. It boots the same compose stack, runs the `baseline` profile, and compares the summary against a **CI-measured reference** (`load/ci-reference-summary.json`) via `scripts/perf-regression.sh` with **wide tolerances** (throughput −25% / p95 +50% / error +0.02) to absorb shared-runner noise. The result is written to the **job summary**; a regression beyond the wide tolerance turns the run **red** (a visible tripwire).
+
+- **Non-blocking:** the workflow only triggers on `schedule` / `workflow_dispatch` — never on `pull_request` — so it is structurally incapable of blocking a merge (ADR-0027 invariant preserved).
+- **CI-vs-CI:** it compares a CI run against a CI reference (same environment). The **authoritative** baseline stays the **local** number in `docs/quality/`; the CI reference is a coarse tripwire, not the source of truth.
+- **Bootstrap / updating the reference:** trigger the workflow, download the `k6-summary` artifact, review it, and commit it as `load/ci-reference-summary.json`. Until it exists, the workflow only reports the numbers (does not fail). Re-commit it when performance changes legitimately (drift controlled by diff review).
+
 ---
 
 ## References
