@@ -8,7 +8,7 @@
 
 | Item | State |
 |---|---|
-| Quality score | **9.35 / 10** (22-skill scorecard — see [Quality Analysis](Quality-Analysis)) |
+| Quality score | **9.37 / 10** (22-skill scorecard — see [Quality Analysis](Quality-Analysis)) |
 | JaCoCo coverage | **≥ 98% per module** (ADR-0029) |
 | Detekt / KtLint violations | **0** (`warningsAsErrors`) |
 | Test suite | ~**540 tests** across 7 modules (JUnit 6.1.2 + MockK + Kotest 6.2.2 property tests + Pact) |
