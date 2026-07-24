@@ -8,10 +8,10 @@
 
 | Item | State |
 |---|---|
-| Quality score | **9.4 / 10** (18-skill scorecard — see [Quality Analysis](Quality-Analysis)) |
+| Quality score | **9.35 / 10** (22-skill scorecard — see [Quality Analysis](Quality-Analysis)) |
 | JaCoCo coverage | **≥ 98% per module** (ADR-0029) |
 | Detekt / KtLint violations | **0** (`warningsAsErrors`) |
-| Test suite | ~**501 tests** across 5 modules (JUnit 6.1.1 + MockK + Kotest 6.2.1 property tests + Pact) |
+| Test suite | ~**540 tests** across 7 modules (JUnit 6.1.2 + MockK + Kotest 6.2.2 property tests + Pact) |
 | Production runtime | **GraalVM Native Image** — startup 0.12 s, ~74 MiB RSS, 326 MB image (ADR-0032) |
 | Observability | OTel SDK + library instrumentation, **no javaagent** (ADR-0031) |
 | Supply chain | CycloneDX SBOM + osv-scanner SCA blocking gate (ADR-0025) |
@@ -57,22 +57,22 @@ Strict Dependency Rule (`domain ← usecases ← sql_persistence/http_api`) enfo
 
 | Concern | Technology |
 |---|---|
-| Language / build | Kotlin 2.4.0 · Gradle 9.6.1 (config cache) · **Java 25 LTS** single JDK (ADR-0024) — see [JVM](JVM) |
+| Language / build | Kotlin 2.4.10 · Gradle 9.6.1 (config cache) · **Java 25 LTS** single JDK (ADR-0024) — see [JVM](JVM) |
 | Production runtime | **GraalVM Native Image** (AOT) — Oracle Linux 9 slim, 326 MB (ADR-0030/0032) — see [GraalVM](GraalVM) |
 | HTTP | Ktor 3.5.1 (Netty) — routes versioned under `/api/v1` (ADR-0022) |
 | Auth | JWT Bearer (`ktor-server-auth-jwt`) |
 | Rate limiting | 100 req/min per IP (`ktor-server-rate-limit`) |
 | Serialization | kotlinx.serialization |
 | DI | Koin 4.2.2 |
-| Persistence | Exposed DSL 1.3.1 + HikariCP 7.1.0; Flyway 12.10.0 migrations; PostgreSQL |
+| Persistence | Exposed DSL 1.3.1 + HikariCP 7.1.0; Flyway 12.11.0 migrations; PostgreSQL |
 | Functional types | Arrow-kt 2.2.3 (Either, Raise, zipOrAccumulate) |
 | Metrics | Micrometer + Prometheus (`/metrics`) |
 | Tracing | OpenTelemetry SDK + library instrumentation → Grafana Tempo (**no javaagent** — ADR-0031) |
 | Logs | SLF4J + Logback + logstash JSON encoder (`LOG_FORMAT=json`); MDC `trace_id`/`span_id` |
-| Testing | JUnit 6.1.1 + MockK 1.14.11 + zonky embedded PostgreSQL + Kotest 6.2.1 property tests + Pact JVM 4.7.3 |
+| Testing | JUnit 6.1.2 + MockK 1.14.11 + zonky embedded PostgreSQL + Kotest 6.2.2 property tests + Pact JVM 4.7.3 |
 | Mutation testing | PITest 1.25.3 (STRONGER) — gates `domain-common` 90 · `domain-kanban` 78 · `domain-simulation` 73 · `usecases` 55 · `sql_persistence` 65 · `http_api` 45 |
 | Fitness functions | Konsist 0.17.3 — test-only `architecture/` module (ADR-0026) |
-| Supply chain | CycloneDX SBOM 3.2.4 + osv-scanner v2 SCA — blocking gate (ADR-0025) |
+| Supply chain | CycloneDX SBOM 3.3.0 (runtimeClasspath + migrationRuntime) + osv-scanner v2 SCA — blocking gate (ADR-0025) |
 | Load testing | k6 2.x — `load/simulation-journey.js`, baselines in `docs/quality/` (ADR-0027) — see [Performance Load Testing](Performance-Load-Testing) |
 | Quality | Detekt 2.0.0-alpha.5 + KtLint 1.5.0 + JaCoCo ≥ 98% + Codecov |
 | Containers / orchestration | Docker multi-stage (native) + docker-compose + Kubernetes manifests |
@@ -110,7 +110,7 @@ Strict Dependency Rule (`domain ← usecases ← sql_persistence/http_api`) enfo
 | [Observability](Observability) | Metrics, OTel SDK traces, structured logs, health, Grafana stack |
 | [Operations](Operations) | Native Docker image, Kubernetes, CI/CD, env vars |
 | [Performance Load Testing](Performance-Load-Testing) | k6 journey, profiles, all baselines, JIT vs Native |
-| [Quality Analysis](Quality-Analysis) | 18-skill scorecard, gates, coverage |
+| [Quality Analysis](Quality-Analysis) | 22-skill scorecard, gates, coverage |
 | [Security Supply Chain](Security-Supply-Chain) | SBOM, SCA, exception policy, security headers |
 
 ---
@@ -129,7 +129,7 @@ Strict Dependency Rule (`domain ← usecases ← sql_persistence/http_api`) enfo
 ## Project at a glance
 
 ```
-Kotlin 2.4.0 · Ktor 3.5.1 · Arrow-kt 2.2.3 · Koin 4.2.2 · Exposed DSL · Flyway · PostgreSQL
+Kotlin 2.4.10 · Ktor 3.5.1 · Arrow-kt 2.2.3 · Koin 4.2.2 · Exposed DSL · Flyway · PostgreSQL
 Java 25 LTS · GraalVM Native Image (production) · OTel SDK (no javaagent) · Docker · Kubernetes
 Detekt 2 + KtLint + JaCoCo ≥ 98% + PITest + Konsist + Kotest + Pact · CycloneDX SBOM + osv-scanner SCA
 ```

@@ -63,6 +63,16 @@ Manifests in `k8s/`, assembled by `kustomization.yaml` (`secretGenerator` from `
 | `06-hpa.yml` | HPA — min 2 / max 10, CPU 70% + memory 80% |
 | `07-pdb.yml` | PodDisruptionBudget `minAvailable: 1` |
 | `09-migration-job.yml` | Migration Job (ADR-0013) — runs the native migration binary |
+| `10-prometheus.yml` | **Prometheus** Deployment + Service + ServiceAccount/ClusterRole (`nodes/proxy`) — ADR-0043 |
+| `11-prometheus-rules.yml` | Alert rules ConfigMap (container rules scoped to `namespace="kanban-vision"`) |
+| `12-prometheus-config.yml` | Scrape ConfigMap — `kubernetes_sd_configs` (pod annotations + kubelet cAdvisor) |
+| `13-alertmanager.yml` | **Alertmanager** + a reachable in-cluster `alert-sink` |
+| `14-grafana.yml` | **Grafana** Deployment + Service (Prometheus datasource + dashboard) |
+
+> The whole observability stack now ships **in-cluster** (ADR-0043 / GAP-CB), no Operator/CRD — the pod scrape
+> annotations finally have a collector. Reused configs are kept as **local copies** in `k8s/` (`alertmanager.yml`,
+> `grafana-datasource-prometheus.yml`, `grafana-dashboard-provider.yml`, `grafana-dashboard.json`) so
+> `kubectl apply -k k8s/` works under default kustomize restrictions.
 
 ### Topology
 
@@ -106,13 +116,14 @@ kubectl -n kanban-vision rollout status deployment/kanban-vision-api
 
 ## CI/CD (GitHub Actions)
 
-Workflow `.github/workflows/ci.yml` — **five jobs**, all on Java 25 Temurin. Two are **blocking** gates (`quality`, `supply-chain`), two are **non-blocking** PR signals (`pr-size`, `flow-metrics`), and `build` runs after the two blocking gates pass.
+Workflow `.github/workflows/ci.yml` — **six jobs**, all on Java 25 Temurin. Three are **blocking** gates (`quality`, `supply-chain`, `config-lint`), two are **non-blocking** PR signals (`pr-size`, `flow-metrics`), and `build` runs after the blocking gates pass.
 
 ```mermaid
 flowchart TB
-    PR["Pull Request / push to main"] --> Q & SC & PS & FM
+    PR["Pull Request / push to main"] --> Q & SC & CL & PS & FM
     Q["quality<br/>testAll + pitestAll<br/>(blocking)"]:::block
     SC["supply-chain<br/>SBOM + osv-scanner<br/>(blocking)"]:::block
+    CL["config-lint<br/>amtool/promtool over<br/>observability + k8s copies<br/>(blocking)"]:::block
     PS["pr-size<br/>≤400-line warn<br/>(non-blocking)"]:::soft
     FM["flow-metrics<br/>cycle/lead/WIP<br/>(non-blocking)"]:::soft
     Q --> B
@@ -136,11 +147,15 @@ flowchart LR
 
 ### Job `supply-chain` (ADR-0025)
 
-Parallel to `quality` — `./gradlew cyclonedxBom` → `osv-scanner` against OSV.dev (**blocking gate**; exceptions only in `osv-scanner.toml`) → PR comment. See [Security Supply Chain](Security-Supply-Chain).
+Parallel to `quality` — `./gradlew cyclonedxBom` (SBOM over `runtimeClasspath` **+ `migrationRuntime`**, so the migration binary's classpath is scanned too — GAP-DA) → `osv-scanner` against OSV.dev (**blocking gate**; exceptions only in `osv-scanner.toml`, currently **0**) → PR comment. See [Security Supply Chain](Security-Supply-Chain).
+
+### Job `config-lint` (GAP-CY / GAP-DB, blocking)
+
+Parallel to `quality` — semantically validates the observability configs (the class of bug a plain YAML parser misses): `amtool check-config` + `promtool check config`/`check rules` over `observability/*.yml` **and** the k8s copies (`k8s/alertmanager.yml` + the rules/scrape ConfigMap payloads extracted by `scripts/extract-k8s-observability-payloads.py`), a k8s inhibit-scope invariant (`scripts/assert-k8s-observability-invariants.py`) and a Grafana-yml drift-guard. Tool versions are pinned from `docker-compose.yml`.
 
 ### Job `build`
 
-Runs after both gates pass. On PRs it builds the image with `load: true` and runs a **smoke test** — starts the container against an ephemeral `postgres:16-alpine` and requires `/health/ready` (`OTEL_*=none`). On `main`/tags it pushes to GHCR.
+Runs after the gates pass. On PRs it builds the image with `load: true` and runs a **smoke test** — against an ephemeral `postgres:16-alpine` it first **boots the native `kanban-vision-migrate` binary** (applying the migrations, exercising Flyway/native-path reachability — GAP-DA), then starts the app container and requires `/health/ready` (`OTEL_*=none`). On `main`/tags it pushes to GHCR.
 
 ### Job `pr-size` (GAP-BH, non-blocking)
 

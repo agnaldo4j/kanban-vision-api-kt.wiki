@@ -24,6 +24,15 @@ flowchart LR
 | Grafana dashboards / datasources | `observability/grafana/*` |
 | Logback JSON / text | `logback.xml` + `logback-{text,json}.xml` |
 
+**Two deployments of the same stack:**
+- **docker-compose** (local) — sources above (`observability/*`), static scrape targets.
+- **in-cluster k8s** (ADR-0043 / GAP-CB) — `k8s/10-prometheus.yml` (Deployment + Service + RBAC `nodes/proxy`),
+  `k8s/12-prometheus-config.yml` (`kubernetes_sd_configs`: pod annotations + kubelet cAdvisor via apiserver proxy),
+  `k8s/11-prometheus-rules.yml` (rules, container ones scoped to `namespace="kanban-vision"`), `k8s/13-alertmanager.yml`
+  (**Alertmanager** + a reachable in-cluster `alert-sink`), `k8s/14-grafana.yml`. Services are named
+  `prometheus`/`alertmanager`/`grafana`/`alert-sink` so the reused configs resolve. Tracing (Tempo/OTLP) is **out of
+  scope** in-cluster (`OTEL_*_EXPORTER=none`). All of these configs are validated by the CI `config-lint` gate.
+
 ---
 
 ## Tracing — OTel SDK, no javaagent (ADR-0031)
@@ -93,14 +102,25 @@ flowchart LR
 
 ## Alerts
 
-Config: `observability/prometheus-alerts.yml` (Prometheus at http://localhost:9090).
+Rules: `observability/prometheus-alerts.yml` (compose) and the in-cluster copy in `k8s/11-prometheus-rules.yml`
+(container rules scoped to `namespace="kanban-vision"`; a k8s-only `ApiTargetsAbsent` covers a total outage where
+pod SD yields no `up` series). Delivered via **Alertmanager** (`observability/alertmanager.yml` / `k8s/alertmanager.yml`)
+to receivers — an in-cluster `alert-sink` proves end-to-end delivery. A critical alert **inhibits** warnings from the
+same source: `equal: ['instance','name']` in compose, `['namespace','pod']` in k8s (the kubelet cAdvisor has no `name`
+label and its `instance` is the node — GAP-DC).
 
-| Alert | Condition |
-|---|---|
-| `HighHttpErrorRate` | HTTP 5xx rate > 5% |
-| `HighHttpLatencyP95` | p95 latency > 2 s |
-| `HikariPoolExhaustion` | Connection pool > 90% |
-| `ServiceDown` | API target unreachable |
+| Alert | Condition | Severity |
+|---|---|---|
+| `HighHttpErrorRate` | HTTP 5xx rate > 5% | critical |
+| `HighHttpLatencyP95` | p95 latency > 0.5 s (k6 run_day budget) | warning |
+| `HikariPoolExhaustion` | pool active/max > 90% | warning |
+| `RateLimitRedisDegraded` | Redis circuit-breaker open (rate limit degraded to local, ADR-0041) | warning |
+| `DbConnectionFleetExhaustion` | fleet connections > 85 | critical |
+| `ContainerCpuThrottling` / `ContainerMemoryNearLimit` / `ContainerOomKilled` | cAdvisor container signals | warning/critical |
+| `ServiceDown` / `ApiTargetsAbsent` | target unreachable / no targets discovered | critical |
+
+All of these configs are semantically validated by the CI `config-lint` gate (amtool/promtool + invariants), for
+both `observability/*` and the k8s copies.
 
 ---
 
@@ -149,4 +169,4 @@ Both wrap the console appender in `io.opentelemetry.instrumentation.logback.mdc.
 
 ## References
 
-[Operations](Operations) · [GraalVM](GraalVM) · [Performance Load Testing](Performance-Load-Testing) · ADR-0031 · ADR-0009 (historical javaagent, superseded) · `/opentelemetry` skill
+[Operations](Operations) · [GraalVM](GraalVM) · [Performance Load Testing](Performance-Load-Testing) · ADR-0031 · **ADR-0043 (in-cluster stack)** · ADR-0009 (historical javaagent, superseded) · `/opentelemetry` skill

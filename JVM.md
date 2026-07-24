@@ -39,7 +39,7 @@ All five modules share one convention plugin — `buildSrc/src/main/kotlin/kanba
 - Tests: `useJUnitPlatform()`, `finalizedBy jacocoTestReport`.
 - JaCoCo coverage gate: `minimum = "0.98"` (ADR-0029). `check` also depends on `jacocoTestCoverageVerification` and `detektTest`.
 
-`buildSrc` versions: Kotlin + serialization `2.4.0`, Detekt `2.0.0-alpha.5`, ktlint-gradle `14.2.0`, PITest gradle plugin `1.19.0`.
+`buildSrc` versions: Kotlin + serialization `2.4.10`, Detekt `2.0.0-alpha.5`, ktlint-gradle `14.2.0`, PITest gradle plugin `1.19.0`.
 
 See [Development Guide](Development-Guide) for the day-to-day commands and [Quality Analysis](Quality-Analysis) for the gates.
 

@@ -7,7 +7,7 @@ Everything to build, run and test locally. Dev and tests run on the **JVM**; the
 | Tool | Version | Notes |
 |---|---|---|
 | Java | 25 LTS (Temurin via SDKMAN) | **Single JDK** for daemon, toolchain and runtime (ADR-0024) — `sdk env` reads `.sdkmanrc` |
-| Kotlin | 2.4.0 | Via the Gradle wrapper — do not install separately |
+| Kotlin | 2.4.10 | Via the Gradle wrapper — do not install separately |
 | Docker | 20+ | Full local stack (VM ≥ 10 GB if you build the native image) |
 | Gradle | 9.6.1 (`./gradlew`) | Do not use a global Gradle |
 | k6 | 2.x (`brew install k6`) | Optional — load tests ([Performance Load Testing](Performance-Load-Testing)) |
@@ -107,7 +107,7 @@ osv-scanner --config=osv-scanner.toml --sbom=build/reports/cyclonedx/bom.json
 | `http_api` | Ktor `testApplication` + Koin + Pact consumer/provider | 182 |
 | `architecture` | Konsist + JUnit fitness functions | 19 |
 
-**~501 tests total.** Quality gate: **JaCoCo ≥ 98% per module** (ADR-0029). Never lower a threshold to pass a PR.
+**~540 tests total.** Quality gate: **JaCoCo ≥ 98% per module** (ADR-0029). Never lower a threshold to pass a PR.
 
 ### Property-based testing (Kotest 6.2.1)
 

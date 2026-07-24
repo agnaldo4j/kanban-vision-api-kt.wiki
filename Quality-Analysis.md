@@ -1,17 +1,19 @@
-# Quality Scorecard — post-ADR-0038 (module extraction complete)
+# Quality Scorecard — post-GAP-CB (in-cluster observability + CI/supply-chain hardening)
 
-> Mirrors the in-repo immutable snapshot [`docs/quality/scorecard-2026-08.md`](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/scorecard-2026-08.md) (ADR-0023).
+> Mirrors the in-repo immutable snapshot [`docs/quality/scorecard-2026-09.md`](https://github.com/agnaldo4j/kanban-vision-api-kt/blob/main/docs/quality/scorecard-2026-09.md) (ADR-0023) — the authoritative per-dimension evidence.
 
-Full re-score on `main` @ `bb190c0`, after the ADR-0038 cycle (GAP-CE..CL, PRs #295–#302) split the
-single `:domain` module into three bounded-context modules — `domain-common`, `domain-kanban`,
-`domain-simulation` — with the dependency graph `simulation → kanban → common` enforced by a new
-fitness function. Each of the 22 dimensions was re-assessed with the corresponding `/skill` rubric and
-the live CI signals.
+Full re-score on `main` after the **GAP-CB cycle** (ADR-0043 shipped the in-cluster k8s observability stack)
+and its follow-ups **GAP-DC/DB/DA** plus two supply-chain CVE fixes. Eight dimensions rose: **Observability
+9.2 → 9.5** (in-cluster Prometheus + Alertmanager + alert-sink + Grafana, ADR-0043), **Circular-dependency
+8.3 → 8.7** (class↔class cycle detection — `ClassCycleTest`/`ClassGraphTest`/`CycleDetectionTest`, GAP-CO/CV),
+**Infra 9.3 → 9.5**, **Security 9.0 → 9.2** (SBOM covers `migrationRuntime`, 0 osv exceptions, migrate binary
+smoke-tested), **CI gates 9.7 → 9.8** (`config-lint` validates the k8s config copies, GAP-DB), **GraalVM 9.1
+→ 9.2**, **c4-model 9.2 → 9.3**, **Performance 8.7 → 8.8**. See `scorecard-2026-09.md` for the full evidence.
 
-## Overall — 9.28 / 10  (was 9.12)
+## Overall — 9.35 / 10  (was 9.28)
 
 **Method (reproducible):** the overall is the **simple arithmetic mean of the dimension scores** —
-recomputable from the table (`204.2 / 22 = 9.28`).
+recomputable from the table (`205.7 / 22 = 9.35`).
 
 Two things move the headline, and honesty demands both:
 - **Microservices / Modular Monolith 8.8 → 9.4** — the intentional `[E]` structural debt ("the two
@@ -32,32 +34,34 @@ Two things move the headline, and honesty demands both:
 
 ## 22-skill scorecard
 
-| # | Skill | Dimension | Prev | New | Δ |
+> Mirrors the in-repo immutable snapshot `docs/quality/scorecard-2026-09.md` (post-GAP-CB). **Prev = 2026-08.**
+
+| # | Skill | Dimension | Prev (2026-08) | New | Δ |
 |---|---|---|---|---|---|
-| 1 | ddd | Domain modeling | 9.6 | **9.7** | +0.1 |
-| 2 | clean-architecture | Layering | 9.5 | **9.6** | +0.1 |
-| 3 | screaming-architecture | Package intent | 9.0 | **9.3** | +0.3 |
+| 1 | ddd | Domain modeling | 9.7 | 9.7 | — |
+| 2 | clean-architecture | Layering | 9.6 | 9.6 | — |
+| 3 | screaming-architecture | Package intent | 9.3 | 9.3 | — |
 | 4 | solid-principles | SOLID | 9.4 | 9.4 | — |
 | 5 | fp-oo-kotlin | Functional Kotlin | 9.5 | 9.5 | — |
-| 6 | refactoring | Code health | 9.2 | **9.3** | +0.1 |
+| 6 | refactoring | Code health | 9.3 | 9.3 | — |
 | 7 | testing-and-observability | Test quality | 9.7 | 9.7 | — |
-| 8 | kotlin-quality-pipeline | CI gates | 9.7 | 9.7 | — |
+| 8 | kotlin-quality-pipeline | CI gates | 9.7 | **9.8** | +0.1 |
 | 9 | openapi-quality | API docs | 9.0 | 9.0 | — |
 | 10 | db-migrations | Schema | 9.1 | 9.1 | — |
-| 11 | microservices-modular-monolith | Boundaries | 8.8 | **9.4** | +0.6 |
-| 12 | local-and-production-environment | Infra | 9.3 | 9.3 | — |
-| 13 | opentelemetry | Observability | 9.2 | 9.2 | — |
-| 14 | evolutionary-change | Change mgmt | 9.2 | **9.4** | +0.2 |
-| 15 | adr | Decision records | 9.6 | **9.7** | +0.1 |
-| 16 | c4-model | Architecture docs | 9.0 | **9.2** | +0.2 |
+| 11 | microservices-modular-monolith | Boundaries | 9.4 | 9.4 | — |
+| 12 | local-and-production-environment | Infra | 9.3 | **9.5** | +0.2 |
+| 13 | opentelemetry | Observability | 9.2 | **9.5** | +0.3 |
+| 14 | evolutionary-change | Change mgmt | 9.4 | 9.4 | — |
+| 15 | adr | Decision records | 9.7 | 9.7 | — |
+| 16 | c4-model | Architecture docs | 9.2 | **9.3** | +0.1 |
 | 17 | xp-kanban | Engineering practices | 9.4 | 9.4 | — |
 | 18 | definition-of-done | DoD | 9.2 | 9.2 | — |
-| 19 | owasp | Security | 8.5 | **9.0** | +0.5 |
-| 20 | load-testing | Performance efficiency | 8.0 | **8.7** | +0.7 |
-| 21 | graalvm | GraalVM / Native runtime | 9.0 | **9.1** | +0.1 |
-| 22 | circular-dependency-control | Circular-dependency control | 7.8 | **8.3** | +0.5 |
+| 19 | owasp | Security | 9.0 | **9.2** | +0.2 |
+| 20 | load-testing | Performance efficiency | 8.7 | **8.8** | +0.1 |
+| 21 | graalvm | GraalVM / Native runtime | 9.1 | **9.2** | +0.1 |
+| 22 | circular-dependency-control | Circular-dependency control | 8.3 | **8.7** | +0.4 |
 
-**Mean = 204.2 / 22 = 9.28.** Twelve dimensions rose; ten held; none regressed.
+**Mean = 205.7 / 22 = 9.35.** Eight dimensions rose this cycle (Observability, Infra, Security, CI gates, GraalVM, Circular-dependency, c4-model, Performance); the rest held; none regressed.
 
 ## What moved, and why (evidence)
 
@@ -94,7 +98,7 @@ Two things move the headline, and honesty demands both:
 - **Static analysis:** Detekt 2.0.0-alpha.5 `warningsAsErrors`, **0** · KtLint 1.5.0, **0**.
 - **Architecture fitness:** **19 fitness tests** across 8 suites, incl. the new **Project dependency
   graph**; `ContextBoundaryTest`/`DomainPurityTest` are now module-agnostic.
-- **Supply chain:** CycloneDX SBOM + osv-scanner SCA, **blocking** (ADR-0025); 1 documented exception.
+- **Supply chain:** CycloneDX SBOM + osv-scanner SCA, **blocking** (ADR-0025/GAP-DA — SBOM cobre `runtimeClasspath` + `migrationRuntime`); **0 exceções ativas**.
 - **Runtime:** GraalVM Native Image — ~0.12 s startup, ~74 MiB RSS (ADR-0030→0032).
 
 ## Residual debt & candidate gaps for the next cycle

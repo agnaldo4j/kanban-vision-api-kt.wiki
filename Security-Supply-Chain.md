@@ -10,7 +10,7 @@ Every PR and push to `main` generates an **SBOM** (dependency inventory) and sca
 
 ```mermaid
 flowchart LR
-    PR[Push / PR] --> BOM["./gradlew cyclonedxBom\nCycloneDX SBOM (runtimeClasspath)"]
+    PR[Push / PR] --> BOM["./gradlew cyclonedxBom\nCycloneDX SBOM (runtimeClasspath + migrationRuntime)"]
     BOM --> Artifact[sbom-cyclonedx artifact]
     BOM --> Scan["osv-scanner v2\nbom.json vs OSV.dev"]
     Scan -->|0 CVEs| Green[supply-chain ✅]
@@ -18,7 +18,7 @@ flowchart LR
     Green --> Build[build job → GHCR]
 ```
 
-- **SBOM** — the Gradle `org.cyclonedx.bom` plugin (root) aggregates the `runtimeClasspath` of all modules into `build/reports/cyclonedx/bom.json` (CycloneDX 1.6). Test and build-tooling deps are **out** — the gate covers the published artifact.
+- **SBOM** — the Gradle `org.cyclonedx.bom` plugin 3.3.0 (root) aggregates the `runtimeClasspath` **and the `migrationRuntime`** of all modules into `build/reports/cyclonedx/bom.json` (CycloneDX 1.6) — so **both** published binaries are covered: the app (`kanban-vision-api`) and the migration binary (`kanban-vision-migrate`), GAP-DA. Test and build-tooling deps are **out** — the gate covers the published artifacts.
 - **SCA** — `google/osv-scanner-action@v2.3.8` scans the SBOM; a non-zero exit fails the job.
 - **Gate** — the `build` job (Docker image) declares `needs: [quality, supply-chain]`.
 - **Report** — a **Supply Chain Report** PR comment (components, active exceptions, findings), posted even when the gate breaks.
@@ -37,9 +37,9 @@ id = "GHSA-xxxx-xxxx-xxxx"
 reason = """<date>: <why it isn't exploitable here>; <objective removal criterion>."""
 ```
 
-**Current state:** one exception — `GHSA-5jmj-h7xm-6q6v` (jackson-databind, Medium 5.3, mass-assignment). Not reachable: the app uses kotlinx.serialization; jackson is transitive of java-jwt/swagger-parser.
+**Current state (2026-07):** **0 active exceptions** — `osv-scanner.toml` has no `[[IgnoredVulns]]`. The single prior exception (`GHSA-5jmj-h7xm-6q6v`, jackson-databind mass-assignment) was **removed 2026-07-21**: OSV re-revised the advisory so it no longer matches any package in the SBOM, turning it into an **"unused ignore"** — and the CI `osv-scanner-action@v2.3.8` **fails (exit 1) on an unused ignore**, so an obsolete exception blocks the gate by itself.
 
-> **Removal criterion (updated 2026-07-08):** the OSV advisory was **revised on 2026-06-30 and no longer lists a fixed version** — all ranges have only `introduced` (2.8.0+, 2.19.0+, 2.22.0+, 3.1.0+), so the previous ">= 2.22.1" criterion is obsolete (2.22.1 is still flagged). New criterion: OSV publishes a `fixed` event and the resolved `runtimeClasspath` version is ≥ that fix. Always verify a removal with the local scanner before dropping the entry.
+> ⚠️ **Version gotcha:** the CI action **v2.3.8** fails on an unused ignore while a recent local `osv-scanner` (2.4.0) only warns — so a stale exception can pass locally and break CI. Reproduce with the exact CI command and check the **exit code**. If OSV re-lists an advisory against a resolved version, reintroduce the exception (with a fresh `reason`) or bump the dependency.
 
 ## When the gate goes red
 
