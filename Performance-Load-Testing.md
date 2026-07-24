@@ -34,7 +34,7 @@ Business-invariant checks (a bad body fails the check rather than aborting): `da
 
 ### Thresholds (executable signal, not a gate)
 
-`http_req_failed: rate < 0.01`; per-endpoint `http_req_duration` p(95): `create < 300 ms`, `run_day < 500 ms`, `snapshot < 300 ms`, `cfd < 300 ms`, `list < 300 ms`. Changing a threshold requires a new documented measurement (ADR-0027 Confirmation).
+`http_req_failed: rate < 0.01`; per-endpoint `http_req_duration` p(95): `create < 300 ms`, `run_day < 500 ms`, `snapshot`/`cfd`/`list`/`days < 300 ms`. **Tail-latency p(99) budgets (GAP-DE):** `create < 400 ms`, `run_day < 700 ms`, the rest `< 400 ms` — with `p(99)` added to `summaryTrendStats` so the `--summary-export` materialises the tail (k6 only summarises listed percentiles). The p(99) values are **SLO ceilings** (headroom over p95); the empirical p99 enters the CI reference on the next bootstrap (ADR-0039) and a future reference-machine baseline — not fabricated in a noisy env. Changing a threshold requires a new documented measurement (ADR-0027 Confirmation).
 
 ### Design decisions
 
@@ -110,7 +110,7 @@ Each row links its source doc. Headline numbers only — see the docs for full t
 
 ## Scheduled CI signal — tripwire (ADR-0039)
 
-`Actions → Performance Regression (scheduled)` (`.github/workflows/perf-regression.yml`) runs **weekly** (cron) and on demand. It boots the same compose stack, runs the `baseline` profile, and compares the summary against a **CI-measured reference** (`load/ci-reference-summary.json`) via `scripts/perf-regression.sh` with **wide tolerances** (throughput −25% / p95 +50% / error +0.02) to absorb shared-runner noise. The result is written to the **job summary**; a regression beyond the wide tolerance turns the run **red** (a visible tripwire).
+`Actions → Performance Regression (scheduled)` (`.github/workflows/perf-regression.yml`) runs **weekly** (cron) and on demand. It boots the same compose stack, runs the `baseline` profile, and compares the summary against a **CI-measured reference** (`load/ci-reference-summary.json`) via `scripts/perf-regression.sh` with **wide tolerances** (throughput −25% / p95 +50% / p99 +60% / error +0.02) to absorb shared-runner noise. The result is written to the **job summary**; a regression beyond the wide tolerance turns the run **red** (a visible tripwire).
 
 - **Non-blocking:** the workflow only triggers on `schedule` / `workflow_dispatch` — never on `pull_request` — so it is structurally incapable of blocking a merge (ADR-0027 invariant preserved).
 - **CI-vs-CI:** it compares a CI run against a CI reference (same environment). The **authoritative** baseline stays the **local** number in `docs/quality/`; the CI reference is a coarse tripwire, not the source of truth.
