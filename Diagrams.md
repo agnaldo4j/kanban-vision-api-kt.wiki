@@ -13,7 +13,7 @@ Start here to get the big picture and run the project.
 | Diagram | Where | What it answers |
 |---|---|---|
 | **System Context** (C4 L1) | [Architecture](Architecture#c4--system-context) | Who uses the system and what it talks to |
-| **Module dependency map** | [Architecture](Architecture#module-dependency-map) | The 4 modules and the one-way dependency rule (Konsist-enforced) |
+| **Module dependency map** | [Architecture](Architecture#module-dependency-map) | The 7 modules (6 product + test-only architecture) and the one-way dependency rule (Konsist-enforced) |
 | **Container view** (C4 L2) | [Architecture](Architecture#c4--container-view) | The processes inside the app and the stores around it |
 | **Local run flow** | [Development Guide](Development-Guide#2-full-stack-recommended) | What `docker compose up` starts and on which ports |
 | **Card state machine** | [Architecture — Domain](Architecture-Domain#card-state-machine) | The TODO→IN_PROGRESS→BLOCKED→DONE lifecycle |
