@@ -31,7 +31,8 @@ flowchart LR
   `k8s/11-prometheus-rules.yml` (rules, container ones scoped to `namespace="kanban-vision"`), `k8s/13-alertmanager.yml`
   (**Alertmanager** + a reachable in-cluster `alert-sink`), `k8s/14-grafana.yml`. Services are named
   `prometheus`/`alertmanager`/`grafana`/`alert-sink` so the reused configs resolve. Tracing (Tempo/OTLP) is **out of
-  scope** in-cluster (`OTEL_*_EXPORTER=none`). All of these configs are validated by the CI `config-lint` gate.
+  scope** in-cluster (`OTEL_*_EXPORTER=none`). All of these configs are validated by the CI `config-lint` check
+(advisory — fails its own job on invalid config, but is not a required merge check).
 
 ---
 
@@ -119,8 +120,8 @@ label and its `instance` is the node — GAP-DC).
 | `ContainerCpuThrottling` / `ContainerMemoryNearLimit` / `ContainerOomKilled` | cAdvisor container signals | warning/critical |
 | `ServiceDown` / `ApiTargetsAbsent` | target unreachable / no targets discovered | critical |
 
-All of these configs are semantically validated by the CI `config-lint` gate (amtool/promtool + invariants), for
-both `observability/*` and the k8s copies.
+All of these configs are semantically validated by the CI `config-lint` check (amtool/promtool + invariants;
+advisory, not a required merge check), for both `observability/*` and the k8s copies.
 
 ---
 
