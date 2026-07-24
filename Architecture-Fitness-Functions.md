@@ -6,7 +6,7 @@ The hexagonal-architecture invariants are **executable tests** (Konsist 0.17.3 +
 
 ---
 
-## The eight suites (19 fitness tests)
+## The twelve suites (35 fitness tests)
 
 `architecture/src/test/kotlin/com/kanbanvision/architecture/`:
 
@@ -27,6 +27,12 @@ The Kanban Management packages (`model.kanban`, `model.organization`) must not i
 
 ### `PackageCycleTest` — whole-graph package acyclicity
 Builds the import→package graph across every production module and DFS-detects cycles (Konsist has no cycle primitive). Package granularity (GAP-BN).
+
+### `ClassCycleTest` (+ `ClassGraphTest`, `CycleDetectionTest`) — intra-package class cycles (GAP-CO/CV)
+`PackageCycleTest` sees cycles *between* packages (import graph), but two classes in the **same** package reference each other by simple name with no import. `ClassCycleTest` builds the class↔class **composition** graph (edge = a class's property type or supertype, generics unwrapped) per package, with **homonym-safe FQN node identity** (`pkg.Outer.Nested`, so homonymous nested types / `companion object` don't collapse), and DFS-detects a cycle. `ClassGraphTest` is the positive-fixture suite for that graph pipeline; `CycleDetectionTest` is the anti-vacuity guard for the shared `findCycle` DFS. The skill `/circular-dependency-control` ranks intra-package class cycles as the highest-severity case (recursive init → `StackOverflowError`).
+
+### `DiWiringCycleTest` — constructor-injection (Koin DI) cycles (GAP-DD)
+Closes the one high-severity cycle class the graphs above still miss: a **constructor-injection** cycle (`A(B)` + `B(A)`) is assembled in `AppModule`, crossing packages/modules and resolved by *type* (`get()`), so neither the import graph nor the intra-package composition graph sees it — yet it `StackOverflowError`s the Koin wiring. This suite parses `AppModule`'s `single { … }` bindings into a **port→impl** map, reads each component's primary-constructor parameter types (Konsist), builds the `impl → injected-impl` graph and runs the same `findCycle` DFS. Green today (use case → port → adapter is a DAG) — its value is a **regression guard**, like `ProjectDependencyGraphTest`. The pure parser/graph (`KoinBindings.kt`) has its own fixtures; the real gate carries an anchor-set sanity assertion so it can never pass vacuously.
 
 ### `ContractPackageTest` — module-private `*.internal` packages
 Any package whose path contains an `internal` segment is private to its owning module; no other module may import or fully-qualify it — the cheap JPMS-`exports` equivalent (ADR-0033). Only `di/AppModule.kt` is exempt.
